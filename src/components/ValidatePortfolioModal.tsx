@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AssetCategory, CurrencyCode, Holding, TaxTag } from '../types/wealth';
+import { AssetCategory, CurrencyCode, DebtPrepaymentRecord, Holding, TaxTag } from '../types/wealth';
+import type { ImportIntent } from '../types/portfolioImport';
 import {
   downloadPortfolioExcelTemplate,
   exportHoldingsToCsv,
@@ -9,6 +10,7 @@ import {
   ParsedStatement,
   StatementFormat,
 } from '../utils/statementImport';
+import { parsePortfolioExport } from '../utils/backupRestore';
 import { formatCurrency } from '../utils/currency';
 import { todayIso, withDerivedMaturity } from '../utils/maturity';
 import { trackEvent } from '../utils/analytics';
@@ -35,6 +37,9 @@ interface ValidatePortfolioModalProps {
   onApplyHoldings: (holdings: Holding[], strategy: 'replace' | 'append') => void;
   onStartBlank: () => void;
   onRestoreDemo: () => void;
+  /** Full-workspace intent (Task 1): JSON restore mode also commits prepayments. */
+  importIntent?: ImportIntent;
+  onApplyRestore?: (holdings: Holding[], prepayments: DebtPrepaymentRecord[], strategy: 'replace' | 'append') => void;
 }
 
 type BuilderTab = 'excel' | 'manual' | 'reset';
@@ -113,9 +118,15 @@ export const ValidatePortfolioModal: React.FC<ValidatePortfolioModalProps> = ({
   onApplyHoldings,
   onStartBlank,
   onRestoreDemo,
+  importIntent,
+  onApplyRestore,
 }) => {
   const [activeTab, setActiveTab] = useState<BuilderTab>(initialTab);
   const [applyStrategy, setApplyStrategy] = useState<'replace' | 'append'>('replace');
+  // Restored JSON backup prepayments (restore intent only); committed with Apply.
+  const [restoredPrepayments, setRestoredPrepayments] = useState<DebtPrepaymentRecord[] | undefined>(undefined);
+  // Guards against a slow earlier file-read overwriting a newer selection.
+  const readFileTokenRef = useRef(0);
 
   // Excel / CSV state
   const [dragActive, setDragActive] = useState(false);
@@ -146,6 +157,8 @@ export const ValidatePortfolioModal: React.FC<ValidatePortfolioModalProps> = ({
       setFileBuffer(null);
       setSheetNames([]);
       setActiveSheet('');
+      setRestoredPrepayments(undefined);
+      readFileTokenRef.current += 1;
       setDraftRows([createEmptyDraft(), createEmptyDraft()]);
     }
   }, [isOpen, initialTab]);
@@ -198,29 +211,73 @@ export const ValidatePortfolioModal: React.FC<ValidatePortfolioModalProps> = ({
     const lower = file.name.toLowerCase();
     const isExcel = /\.(xlsx|xls|xlsm|xlsb|ods)$/i.test(lower);
     const isCsv = /\.(csv|tsv|txt)$/i.test(lower) || file.type === 'text/csv' || file.type === 'text/plain';
+    const isJson = lower.endsWith('.json') || file.type === 'application/json';
 
-    if (!isExcel && !isCsv) {
-      setExcelError('Please upload an Excel workbook (.xlsx, .xls) or CSV/TSV file.');
+    if (!isExcel && !isCsv && !isJson) {
+      setExcelError('Please upload an Excel workbook (.xlsx, .xls), CSV/TSV file, or a Vestora JSON backup (.json).');
+      return;
+    }
+
+    const token = ++readFileTokenRef.current;
+    const isStale = () => token !== readFileTokenRef.current;
+
+    if (isJson) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (isStale()) return;
+        try {
+          const text = String(reader.result ?? '');
+          const parsedExport = parsePortfolioExport(text);
+          setFileBuffer(null);
+          setSheetNames([]);
+          setActiveSheet('');
+          setFileName(file.name);
+          setRestoredPrepayments(parsedExport.prepayments);
+          setParsed({
+            format: 'PORTFOLIO_SHEET',
+            holdings: parsedExport.holdings,
+            skipped: [],
+          });
+          setPreviewHoldings(parsedExport.holdings);
+          if (parsedExport.holdings.length === 0) {
+            setExcelError('This backup contains no recognizable holdings.');
+          }
+        } catch (err) {
+          setParsed(null);
+          setPreviewHoldings([]);
+          setRestoredPrepayments(undefined);
+          setExcelError(err instanceof Error ? err.message : 'Could not read this backup file.');
+        }
+      };
+      reader.onerror = () => {
+        if (!isStale()) setExcelError('Could not read the backup file.');
+      };
+      reader.readAsText(file);
       return;
     }
 
     if (isExcel) {
       const reader = new FileReader();
       reader.onload = () => {
+        if (isStale()) return;
         if (reader.result instanceof ArrayBuffer) {
           processExcelBuffer(reader.result, file.name);
         }
       };
-      reader.onerror = () => setExcelError('Could not read the Excel file.');
+      reader.onerror = () => {
+        if (!isStale()) setExcelError('Could not read the Excel file.');
+      };
       reader.readAsArrayBuffer(file);
     } else {
       const reader = new FileReader();
       reader.onload = () => {
+        if (isStale()) return;
         try {
           const result = importStatement(String(reader.result ?? ''));
           setFileBuffer(null);
           setSheetNames([]);
           setActiveSheet('');
+          setRestoredPrepayments(undefined);
           setFileName(file.name);
           setParsed(result);
           setPreviewHoldings(result.holdings);
@@ -230,17 +287,26 @@ export const ValidatePortfolioModal: React.FC<ValidatePortfolioModalProps> = ({
         } catch (err) {
           setParsed(null);
           setPreviewHoldings([]);
+          setRestoredPrepayments(undefined);
           setExcelError(err instanceof Error ? err.message : 'Could not parse CSV file.');
         }
       };
-      reader.onerror = () => setExcelError('Could not read the CSV file.');
+      reader.onerror = () => {
+        if (!isStale()) setExcelError('Could not read the CSV file.');
+      };
       reader.readAsText(file);
     }
   };
 
   const handleApplyExcel = () => {
     if (previewHoldings.length === 0) return;
-    onApplyHoldings(previewHoldings, applyStrategy);
+    // A JSON restore carries prepayments; route through the restore callback
+    // so the full workspace (not just holdings) is committed atomically.
+    if (importIntent === 'restore' && onApplyRestore && restoredPrepayments) {
+      onApplyRestore(previewHoldings, restoredPrepayments, applyStrategy);
+    } else {
+      onApplyHoldings(previewHoldings, applyStrategy);
+    }
     trackEvent('portfolio_validated_excel', {
       count: previewHoldings.length,
       strategy: applyStrategy,

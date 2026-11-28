@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyImport,
+  parsePortfolioFile,
+  parsePortfolioJson,
+  parsePortfolioText,
+} from './portfolioImport.ts';
+import { validateHolding } from './holdingValidation.ts';
+import { csvFile, holding, jsonExportFile, portfolio, prepayment } from './testFixtures.ts';
+
+test('parse-versus-commit: parsing never mutates the current portfolio', async () => {
+  const current = portfolio();
+  const before = structuredClone(current);
+  const preview = await parsePortfolioFile(csvFile([holding({ id: 'incoming' })]), 'holdings');
+  assert.deepEqual(current, before);
+  assert.equal(preview.holdings.length, 1);
+  assert.equal(applyImport(current, preview, 'replace').holdings.length, 1);
+  assert.deepEqual(current, before);
+});
+
+test('applyImport replace resets prepayments for holdings imports but restores them from JSON', async () => {
+  const current = portfolio();
+  const csvPreview = await parsePortfolioFile(csvFile([holding({ id: 'incoming' })]), 'holdings');
+  const replaced = applyImport(current, csvPreview, 'replace');
+  assert.equal(replaced.prepayments.length, 0);
+
+  const jsonPreview = await parsePortfolioFile(
+    jsonExportFile([holding({ id: 'incoming' })], [prepayment({ id: 'prepay-2' })]),
+    'restore'
+  );
+  const restored = applyImport(current, jsonPreview, 'replace');
+  assert.deepEqual(restored.prepayments, [prepayment({ id: 'prepay-2' })]);
+});
+
+test('applyImport append retains existing prepayments and never appends backup ones', async () => {
+  const current = portfolio();
+  const jsonPreview = await parsePortfolioFile(
+    jsonExportFile([holding({ id: 'incoming' })], [prepayment({ id: 'prepay-2' })]),
+    'restore'
+  );
+  const appended = applyImport(current, jsonPreview, 'append');
+  assert.deepEqual(appended.prepayments, current.prepayments);
+  assert.equal(appended.holdings.length, 2);
+});
+
+test('validateHolding rejects non-finite and structurally broken values', () => {
+  assert.equal(validateHolding({ ...holding(), currentValue: Infinity }).valid, false);
+  assert.equal(validateHolding({ ...holding(), investedAmount: NaN }).valid, false);
+  assert.equal(validateHolding({ ...holding(), category: 'CRYPTO' }).valid, false);
+  assert.equal(validateHolding({ ...holding(), maturityDate: '15/06/2026' }).valid, false);
+  assert.equal(validateHolding({ ...holding(), currency: 'USD' }).valid, false);
+  assert.equal(validateHolding({ ...holding(), taxTag: 'UNKNOWN' }).valid, false);
+  assert.equal(validateHolding('not a holding').valid, false);
+  assert.equal(validateHolding(holding()).valid, true);
+});
+
+test('duplicate IDs in an import are made collision-free on commit', async () => {
+  const current = portfolio();
+  const dupA = holding({ id: 'dup', name: 'First Dup' });
+  const dupB = holding({ id: 'dup', name: 'Second Dup' });
+  const preview = await parsePortfolioFile(csvFile([dupA, dupB]), 'holdings');
+  const applied = applyImport(current, preview, 'replace');
+  const ids = applied.holdings.map((h) => h.id);
+  assert.equal(new Set(ids).size, ids.length, 'all committed IDs unique');
+  // Account references (institution) untouched by re-ID.
+  const first = applied.holdings.find((h) => h.name === 'First Dup');
+  assert.equal(first?.institution, 'Test Bank');
+});
+
+test('version-2 JSON with prepayments restores them exactly; version-1 without still restores', async () => {
+  const v2Preview = await parsePortfolioFile(
+    jsonExportFile([holding({ id: 'incoming' })], [prepayment({ id: 'prepay-v2', interestSaved: 1234 })]),
+    'restore'
+  );
+  assert.deepEqual(v2Preview.prepayments, [prepayment({ id: 'prepay-v2', interestSaved: 1234 })]);
+
+  const v1File = new File(
+    [JSON.stringify({ app: 'vestora', version: 1, exportedAt: '2026-11-01T00:00:00.000Z', profileId: 'custom', holdings: [holding({ id: 'incoming' })] })],
+    'v1.json',
+    { type: 'application/json' }
+  );
+  const v1Preview = await parsePortfolioFile(v1File, 'restore');
+  assert.equal(v1Preview.holdings.length, 1);
+  assert.equal(v1Preview.prepayments, undefined);
+});
+
+test('unknown future JSON version is rejected with an actionable error', async () => {
+  const futureFile = new File(
+    [JSON.stringify({ app: 'vestora', version: 99, exportedAt: '2026-11-01T00:00:00.000Z', profileId: 'custom', holdings: [holding()] })],
+    'future.json',
+    { type: 'application/json' }
+  );
+  await assert.rejects(
+    () => parsePortfolioFile(futureFile, 'restore'),
+    /newer version of Vestora/
+  );
+});
+
+test('text CSV parses through parsePortfolioText', () => {
+  const rows = [holding({ id: 'incoming' })];
+  const text =
+    'Instrument Name,Category,Institution,Invested Amount,Current Value,Interest Rate %,Purchase Date,Maturity Date,Currency\n' +
+    `${rows[0].name},${rows[0].category},${rows[0].institution},${rows[0].investedAmount},${rows[0].currentValue},${rows[0].interestRatePct},${rows[0].purchaseDate},,INR`;
+  const parsed = parsePortfolioText(text);
+  assert.equal(parsed.holdings.length, 1);
+  assert.equal(parsed.sourceFormat, 'text');
+});
+
+test('invalid or foreign JSON throws actionable errors', () => {
+  assert.throws(() => parsePortfolioJson('{not json'), /Not a valid JSON file/);
+  assert.throws(() => parsePortfolioJson('{"app":"other","holdings":[]}'), /not exported by Vestora/);
+});

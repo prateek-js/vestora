@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PlusCircle, Sparkles } from 'lucide-react';
+import { PlusCircle, Sparkles, FileUp, ArchiveRestore } from 'lucide-react';
 import { VestoraLogo } from './VestoraLogo';
 import {
   ContactMakerModal,
@@ -7,20 +7,26 @@ import {
   type ContactTopicId,
 } from './ContactMaker';
 
+export type WelcomeAction = 'sample' | 'scratch' | 'import' | 'restore';
+
 interface WelcomeScreenProps {
   onChooseSample: () => void;
   onChooseScratch: () => void;
+  /** Opens the import/restore flow on top of this welcome screen. */
+  onChooseImport?: (intent: 'holdings' | 'restore') => void;
 }
 
 /**
  * First-run gate, shown instead of the app while this browser has no saved
- * portfolio. The visitor must pick one card: there is deliberately no Escape
- * handler, no backdrop, and no dismiss path. Both handlers live in App — this
- * component never touches storage or the tour.
+ * portfolio. The visitor picks one card: sample, scratch, or bring their own
+ * data in immediately (import a statement / restore a backup). The import
+ * actions do not make a welcome choice themselves — they open the staged
+ * preview dialog; committing happens only on explicit Apply in App.
  */
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onChooseSample,
   onChooseScratch,
+  onChooseImport,
 }) => {
   const [contactOpen, setContactOpen] = useState(false);
   const [contactTopic, setContactTopic] = useState<ContactTopicId>('hello');
@@ -75,6 +81,52 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               Begin with an empty ledger and add holdings or import a file when you&apos;re ready.
             </span>
           </button>
+
+          {onChooseImport && (
+            <>
+              <div className="flex items-center gap-3 pt-2" aria-hidden="true">
+                <span className="flex-1 border-t border-ink/10" />
+                <span className="text-2xs font-mono uppercase tracking-wider text-ink/50">
+                  Have investments already?
+                </span>
+                <span className="flex-1 border-t border-ink/10" />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => onChooseImport('holdings')}
+                  className="w-full text-left bg-paper border border-slate-700 hover:border-emerald-500/60 rounded-xl p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 focus-visible:ring-offset-mist"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-lg bg-mist border border-slate-700 flex items-center justify-center shrink-0">
+                      <FileUp className="w-4 h-4 text-emerald-700 shrink-0" />
+                    </span>
+                    <span className="text-sm font-bold text-ink">Import my portfolio</span>
+                  </span>
+                  <span className="block mt-2 text-xs text-ink/70 leading-relaxed">
+                    Upload an Excel or CSV statement (CAMS, MF Central, bank FD sheets) and review it before anything is saved.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onChooseImport('restore')}
+                  className="w-full text-left bg-paper border border-slate-700 hover:border-emerald-500/60 rounded-xl p-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 focus-visible:ring-offset-mist"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-lg bg-mist border border-slate-700 flex items-center justify-center shrink-0">
+                      <ArchiveRestore className="w-4 h-4 text-emerald-700 shrink-0" />
+                    </span>
+                    <span className="text-sm font-bold text-ink">Restore a backup</span>
+                  </span>
+                  <span className="block mt-2 text-xs text-ink/70 leading-relaxed">
+                    Load a Vestora backup (.json) you exported earlier from any browser or device.
+                  </span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
         <MakerDeskStrip

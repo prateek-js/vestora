@@ -98,6 +98,9 @@ export default function App() {
   const [isTourOpen, setIsTourOpen] = useState<boolean>(false);
   const [welcomeOpen, setWelcomeOpen] = useState<boolean>(initial.needsWelcome);
   const [welcomeChoice, setWelcomeChoice] = useState<'sample' | 'scratch' | null>(null);
+  // Welcome import/restore: staged preview over the welcome gate. No portfolio
+  // is written until the visitor explicitly applies in the dialog.
+  const [welcomeImportIntent, setWelcomeImportIntent] = useState<'holdings' | 'restore' | null>(null);
   const [isContactOpen, setIsContactOpen] = useState(false);
   const [contactTopic, setContactTopic] = useState<ContactTopicId>('question');
 
@@ -410,9 +413,45 @@ export default function App() {
     setIsTourOpen(true);
   };
 
-  // Export a portable JSON backup of the current ledger
+  // Welcome import/restore: open the staged preview. The welcome choice is
+  // NOT made here — only an explicit Apply commits a portfolio (below).
+  const handleWelcomeImport = (intent: 'holdings' | 'restore') => {
+    setWelcomeImportIntent(intent);
+  };
+
+  const handleCloseWelcomeImport = () => {
+    setWelcomeImportIntent(null);
+  };
+
+  // Explicit Apply from the welcome import dialog: this is the moment the
+  // visitor's data becomes the saved portfolio. No tour auto-start — the
+  // visitor already knows what they came to do.
+  const commitWelcomeImport = (
+    importedHoldings: Holding[],
+    importedPrepayments: DebtPrepaymentRecord[] | undefined,
+    strategy: 'replace' | 'append'
+  ) => {
+    if (importedHoldings.length === 0) return;
+    setWelcomeImportIntent(null);
+    clearPersistedPortfolio();
+    setCurrentProfileId('custom');
+    setHoldings(importedHoldings);
+    setPrepayments(importedPrepayments ?? []);
+    setRebalanceSourceId(null);
+    setPortfolioMode('personal');
+    setWelcomeChoice(null);
+    setWelcomeOpen(false);
+    setActiveTab('overview');
+    trackEvent('welcome_portfolio_imported', {
+      count: importedHoldings.length,
+      strategy,
+      with_prepayments: Boolean(importedPrepayments?.length),
+    });
+  };
+
+  // Export a portable JSON backup of the current ledger (v2: with prepayments)
   const handleExportPortfolio = () => {
-    downloadPortfolioExport(buildExport(currentProfileId, holdings));
+    downloadPortfolioExport(buildExport(currentProfileId, holdings, { prepayments }));
     trackEvent('portfolio_exported', { holdings: holdings.length });
   };
 
@@ -481,6 +520,9 @@ export default function App() {
 
         const result = parsePortfolioExport(text);
         setHoldings(result.holdings);
+        // v2 backups carry recorded prepayments; keep them with the holdings.
+        setPrepayments(result.prepayments ?? []);
+        setCurrentProfileId('custom');
         setPortfolioMode('personal');
         setActiveTab('overview');
         setRestoreError('');
@@ -507,10 +549,34 @@ export default function App() {
   };
 
   // First-run gate: no saved portfolio and no choice yet — show the welcome
-  // instead of the app shell. Placed after every hook so the rules of hooks
-  // hold; nothing below (Navbar, tabs, modals) renders while it is up.
+  // instead of the app shell. The import/restore preview stays mounted ON TOP
+  // of the welcome (never dismisses it by itself): a canceled dialog returns
+  // to the unchanged welcome, and nothing is persisted until Apply.
   if (welcomeOpen) {
-    return <WelcomeScreen onChooseSample={handleChooseSample} onChooseScratch={handleChooseScratch} />;
+    return (
+      <>
+        <WelcomeScreen
+          onChooseSample={handleChooseSample}
+          onChooseScratch={handleChooseScratch}
+          onChooseImport={handleWelcomeImport}
+        />
+        {welcomeImportIntent && (
+          <ValidatePortfolioModal
+            isOpen
+            onClose={handleCloseWelcomeImport}
+            currentHoldings={holdings}
+            initialTab="excel"
+            importIntent={welcomeImportIntent}
+            onApplyHoldings={(importedHoldings, strategy) =>
+              commitWelcomeImport(importedHoldings, undefined, strategy)
+            }
+            onApplyRestore={commitWelcomeImport}
+            onStartBlank={handleChooseScratch}
+            onRestoreDemo={handleChooseSample}
+          />
+        )}
+      </>
+    );
   }
 
   return (

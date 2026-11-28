@@ -66,7 +66,7 @@ export function renormaliseHolding(h: Holding): Holding {
  * holdings: non-INR figures re-denominate at the pinned rate, INR passes
  * through. Month counts are denomination-free.
  */
-function renormalisePrepayment(p: DebtPrepaymentRecord): DebtPrepaymentRecord {
+export function renormalisePrepayment(p: DebtPrepaymentRecord): DebtPrepaymentRecord {
   if (p.currency === 'INR') return p;
   return {
     ...p,
