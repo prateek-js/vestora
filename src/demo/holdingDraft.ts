@@ -12,6 +12,8 @@ export interface HoldingDraft {
   purchaseDate: string;
   maturityDate: string;
   notes: string;
+  /** Mapped AMFI scheme code (Task 15); survives save and export. */
+  schemeCode?: number;
 }
 
 /** The simple kinds of holding the demo's form offers. */
@@ -32,6 +34,7 @@ export function emptyDraft(category: AssetCategory): HoldingDraft {
     purchaseDate: todayIso(),
     maturityDate: '',
     notes: '',
+    schemeCode: undefined,
   };
 }
 
@@ -46,6 +49,7 @@ export function draftFromHolding(h: Holding): HoldingDraft {
     purchaseDate: h.purchaseDate || todayIso(),
     maturityDate: h.maturityDate ?? '',
     notes: h.notes ?? '',
+    schemeCode: h.schemeCode,
   };
 }
 
@@ -146,6 +150,7 @@ export function holdingFromDraft(
     unrealizedGainPct,
     taxTag,
     notes: draft.notes.trim() || undefined,
+    schemeCode: draft.schemeCode ?? existing?.schemeCode,
   };
   return { ok: true, holding };
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AssetCategory, Holding, TaxTag } from '../types/wealth';
 import { daysBetween, todayIso } from '../utils/maturity';
 import { HelpPopover } from './HelpPopover';
+import { FundSchemeCombobox } from './FundSchemeCombobox';
 import { X, Plus, Pencil, AlertCircle } from 'lucide-react';
 
 interface AddHoldingModalProps {
@@ -35,6 +36,8 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
   const [taxTag, setTaxTag] = useState<TaxTag>('LTCG_EQUITY');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  // Task 15: mapped AMFI scheme (code + official name) via autocomplete.
+  const [mappedScheme, setMappedScheme] = useState<{ schemeCode: number; schemeName: string } | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -54,6 +57,11 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
       setMaturityDate(source.maturityDate ?? '');
       setTaxTag(source.taxTag);
       setNotes(source.notes ?? '');
+      setMappedScheme(
+        source.schemeCode
+          ? { schemeCode: source.schemeCode, schemeName: source.name }
+          : null
+      );
     } else {
       setName('');
       setCategory('MUTUAL_FUND');
@@ -66,6 +74,7 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
       setMaturityDate('');
       setTaxTag('LTCG_EQUITY');
       setNotes('');
+      setMappedScheme(null);
     }
   }, [isOpen, editingHolding, draftHolding]);
 
@@ -115,6 +124,7 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
       category,
       institution: institution.trim() || 'Direct Account',
       accountNumberMask: accountNumberMask.trim() || undefined,
+      schemeCode: mappedScheme?.schemeCode,
       investedAmount: inv,
       currentValue: currVal,
       currency: 'INR',
@@ -176,7 +186,11 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
               type="text"
               required
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                // A manual name edit invalidates a mapped scheme (Task 15).
+                if (mappedScheme) setMappedScheme(null);
+              }}
               placeholder="e.g. Parag Parikh Flexi Cap Fund or SBI 1-Year FD"
               className="w-full bg-mist border border-slate-700 rounded-lg px-3 py-2 text-ink focus:outline-none focus:border-emerald-500"
             />
@@ -190,7 +204,12 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
               </label>
               <select
                 value={category}
-                onChange={(e) => setCategory(e.target.value as AssetCategory)}
+                onChange={(e) => {
+                  const nextCategory = e.target.value as AssetCategory;
+                  setCategory(nextCategory);
+                  // A category change away from mutual funds drops the mapping.
+                  if (nextCategory !== 'MUTUAL_FUND') setMappedScheme(null);
+                }}
                 className="w-full bg-mist border border-slate-700 rounded-lg px-3 py-2 text-ink focus:outline-none focus:border-emerald-500 cursor-pointer"
               >
                 <option value="MUTUAL_FUND">Mutual Fund (Equity/Debt/ELSS)</option>
@@ -338,6 +357,25 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
               />
             </div>
           </div>
+
+          {/* AMFI scheme mapping (Task 15) — mutual funds only */}
+          {category === 'MUTUAL_FUND' && (
+            <div>
+              <label className="block text-ink/70 mb-1 font-medium">
+                AMFI Scheme Mapping (enables live NAV refresh)
+              </label>
+              <FundSchemeCombobox
+                value={mappedScheme}
+                onSelect={(scheme) => {
+                  setMappedScheme(scheme);
+                  // Official scheme name fills the instrument name; the
+                  // visitor can still adjust invested/units manually.
+                  setName(scheme.schemeName);
+                }}
+                onClear={() => setMappedScheme(null)}
+              />
+            </div>
+          )}
 
           {/* Notes */}
           <div>

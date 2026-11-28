@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import type { AssetCategory, Holding } from '../../types/wealth';
 import { holdingFromDraft, type HoldingDraft } from '../holdingDraft';
 import { HelpPopover } from '../../components/HelpPopover';
+import { FundSchemeCombobox } from '../../components/FundSchemeCombobox';
 
 interface HoldingFormProps {
   initial: HoldingDraft;
@@ -125,6 +126,21 @@ export function HoldingForm({ initial, existing, onSave, onCancel }: HoldingForm
             className={fieldClass}
           />
         </div>
+        {draft.category === 'MUTUAL_FUND' && (
+          <div className="sm:col-span-2">
+            <span className={labelClass}>Scheme mapping (for live NAV refresh)</span>
+            <div className="mt-1">
+              <FundSchemeCombobox
+                value={draft.schemeCode ? { schemeCode: draft.schemeCode, schemeName: draft.name } : null}
+                onSelect={(scheme) => {
+                  set('schemeCode', scheme.schemeCode as never);
+                  set('name', scheme.schemeName as never);
+                }}
+                onClear={() => set('schemeCode', undefined as never)}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {error && (
