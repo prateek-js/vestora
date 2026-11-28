@@ -54,7 +54,16 @@ function parseOnboarding(raw: string | null): OnboardingState | null {
   }
   if (typeof rec.dismissed !== 'boolean') return null;
   if (!isMilestonesShape(rec.milestones)) return null;
-  return { version: 1, intent, dismissed: rec.dismissed, milestones: rec.milestones };
+  // Task 7: optional insight-seen fingerprint; tolerate records from before it existed.
+  const firstInsightSeenFingerprint =
+    typeof rec.firstInsightSeenFingerprint === 'string' ? rec.firstInsightSeenFingerprint : undefined;
+  return {
+    version: 1,
+    intent,
+    dismissed: rec.dismissed,
+    milestones: rec.milestones,
+    ...(firstInsightSeenFingerprint !== undefined ? { firstInsightSeenFingerprint } : {}),
+  };
 }
 
 /** Loads onboarding state; returns INITIAL_ONBOARDING when absent or invalid. */
@@ -124,6 +133,11 @@ export function completeMilestone(
 /** Sets checklist dismissal; progress is retained either way. */
 export function setChecklistDismissed(state: OnboardingState, dismissed: boolean): OnboardingState {
   return { ...state, dismissed };
+}
+
+/** Marks the first insight as shown for a specific portfolio fingerprint. */
+export function markFirstInsightSeen(state: OnboardingState, fingerprint: string): OnboardingState {
+  return { ...state, firstInsightSeenFingerprint: fingerprint };
 }
 
 export interface ChecklistStatus {

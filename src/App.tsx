@@ -41,7 +41,9 @@ import { generatePortfolioPdfReport } from './utils/pdfReport';
 import { OnboardingTour } from './components/OnboardingTour';
 import { OnboardingIntentPicker } from './components/OnboardingIntentPicker';
 import { SetupChecklist } from './components/SetupChecklist';
+import { FirstInsightCard } from './components/FirstInsightCard';
 import { WelcomeScreen } from './components/WelcomeScreen';
+import { selectFirstInsight } from './utils/firstInsight';
 import type { OnboardingState } from './types/onboarding';
 import { intentTarget } from './types/onboarding';
 import type { MilestoneId } from './types/onboarding';
@@ -49,6 +51,7 @@ import {
   checklistStatus,
   completeMilestone,
   loadOnboarding,
+  markFirstInsightSeen,
   pickIntent,
   portfolioFingerprint,
   saveOnboarding,
@@ -594,6 +597,12 @@ export default function App() {
     activePortfolioRef.current = activePortfolio;
   }, [currentProfileId, holdings, prepayments]);
   const checklist = checklistStatus(onboarding, activePortfolio, portfolioMode);
+  // Guided first insight (Task 7)
+  const activePortfolioFingerprint = portfolioFingerprint(activePortfolio);
+  const firstInsight = useMemo(
+    () => selectFirstInsight(holdings, todayIso()),
+    [holdings, activePortfolioFingerprint] // eslint-disable-line react-hooks/exhaustive-deps -- fingerprint marks portfolio identity; holdings is its source
+  );
 
   const updateOnboarding = (next: OnboardingState) => {
     setOnboarding(next);
@@ -958,6 +967,23 @@ export default function App() {
 
       {/* Main Content Viewport */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {/* Guided first insight (Task 7): one card, personal mode only */}
+        {activeTab === 'overview' && portfolioMode === 'personal' && holdings.length > 0 && (
+          <div className="mb-4">
+            <FirstInsightCard
+              insight={firstInsight}
+              seen={onboarding.firstInsightSeenFingerprint === activePortfolioFingerprint}
+              onOpenTarget={(i) => {
+                handleCompleteMilestone('insight');
+                setActiveTab(i.target);
+              }}
+              onMarkSeen={() => {
+                const next = markFirstInsightSeen(onboarding, activePortfolioFingerprint);
+                updateOnboarding(next);
+              }}
+            />
+          </div>
+        )}
         {activeTab === 'overview' && (
           <OverviewTab
             holdings={holdings}

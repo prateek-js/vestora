@@ -20,6 +20,8 @@ export interface OnboardingState {
   dismissed: boolean;
   /** Task 3 populates these; the shape is fixed now so storage is stable. */
   milestones: Partial<Record<MilestoneId, MilestoneRecord>>;
+  /** Task 7: fingerprint of the portfolio whose first insight was shown. */
+  firstInsightSeenFingerprint?: string;
 }
 
 /** Where each intent lands in the app. null (Skip) means Overview. */
