@@ -23,6 +23,7 @@ import { chapterForTab } from './chatActions';
 import { exportPortfolio, type ExportFormat } from './exports';
 import { DEMO_PROFILES } from '../data/mockData';
 import { sampleHoldingsFor } from '../utils/portfolioStorage';
+import { loadPersonalPortfolio } from '../utils/portfolioWorkspace';
 import { stageHandoff } from '../utils/portfolioHandoff';
 import { useSplit } from './useSplit';
 import {
@@ -78,9 +79,14 @@ export default function DemoApp() {
     setContactOpen(true);
   };
 
-  // Read-only: the demo never writes the visitor's stored portfolio.
+  // Read-only: the demo never writes the visitor's stored portfolio. The
+  // saved read path targets the workspace's PERSONAL slot only (Task 5).
   const sample = useMemo<DemoPortfolio>(() => pickPortfolio(null), []);
-  const saved = useMemo<DemoPortfolio>(() => pickPortfolio(loadPersistedPortfolio()), []);
+  const saved = useMemo<DemoPortfolio>(() => {
+    const storage = typeof window !== 'undefined' ? window.localStorage : null;
+    const personal = storage ? loadPersonalPortfolio(storage) : null;
+    return pickPortfolio(personal ? { ...personal, baseCurrency: 'INR', mode: 'personal' } : null);
+  }, []);
   const savedAvailable = saved.source === 'saved';
   const portfolio = useMemo<DemoPortfolio>(() => {
     if (choice === 'personal' && personal) return personalPortfolio(personal.holdings);

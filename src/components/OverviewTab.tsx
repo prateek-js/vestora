@@ -173,6 +173,8 @@ interface OverviewTabProps {
   onDeleteHolding: (id: string) => void;
   onOpenValidateModal: (tab?: 'excel' | 'manual' | 'reset') => void;
   onOpenAddModal: () => void;
+  /** When set (sample mode), offers returning to the visitor's own ledger. */
+  onReturnToPersonal?: () => void;
 }
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({
@@ -186,6 +188,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   onDeleteHolding,
   onOpenValidateModal,
   onOpenAddModal,
+  onReturnToPersonal,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -469,9 +472,18 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink/70 mt-1">
               <span className="text-ink/70">
                 {portfolioMode === 'demo'
-                  ? `Viewing sample data (${profileName.split(' ')[0]})`
+                  ? `Sample data (${profileName.split(' ')[0]}) — edits here stay in the sample`
                   : 'Custom personal session'}
               </span>
+              {portfolioMode === 'demo' && onReturnToPersonal && (
+                <button
+                  type="button"
+                  onClick={onReturnToPersonal}
+                  className="text-emerald-700 hover:text-emerald-800 font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+                >
+                  Return to my portfolio
+                </button>
+              )}
               <span aria-hidden="true" className="text-ink/40">·</span>
               <span
                 data-tour="privacy-badge"

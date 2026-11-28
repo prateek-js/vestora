@@ -3,6 +3,7 @@ import { trackEvent } from '../utils/analytics';
 import type { AppTab } from '../utils/tabRouting';
 import { VestoraLogo } from './VestoraLogo';
 import { MakerTriggerButton } from './ContactMaker';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import {
   ChevronDown,
   Compass,
@@ -43,6 +44,10 @@ interface NavbarProps {
   maturedCount: number;
   onResetToSample: () => void;
   onOpenContact: () => void;
+  /** Active data slot (Task 5 sandbox). */
+  workspaceActive: 'sample' | 'personal';
+  hasPersonalPortfolio: boolean;
+  onSwitchWorkspace: (target: 'sample' | 'personal') => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -63,6 +68,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   maturedCount,
   onResetToSample,
   onOpenContact,
+  workspaceActive,
+  hasPersonalPortfolio,
+  onSwitchWorkspace,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -179,6 +187,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Compass className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
               <span className="hidden lg:inline">Take the tour</span>
             </a>
+
+            {/* Sample/personal sandbox switcher */}
+            <WorkspaceSwitcher
+              active={workspaceActive}
+              hasPersonal={hasPersonalPortfolio}
+              onSwitch={onSwitchWorkspace}
+            />
 
             {/* Prominent Direct-to-Maker trigger */}
             <MakerTriggerButton onClick={onOpenContact} variant="app" />

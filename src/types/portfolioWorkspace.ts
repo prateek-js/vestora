@@ -9,3 +9,20 @@ export interface PortfolioState {
   holdings: Holding[];
   prepayments: DebtPrepaymentRecord[];
 }
+
+/**
+ * Which data slot the app is operating on. 'sample' is the built-in demo
+ * portfolio; 'personal' is the visitor's own ledger. The two never mix.
+ */
+export type WorkspaceKind = 'sample' | 'personal';
+
+/**
+ * Full persisted workspace (v2). Either slot may be absent — a visitor who
+ * has only explored samples has no personal ledger yet, and vice versa.
+ */
+export interface WorkspaceState {
+  version: 2;
+  active: WorkspaceKind;
+  personal: PortfolioState | null;
+  sample: PortfolioState | null;
+}

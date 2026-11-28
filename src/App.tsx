@@ -18,10 +18,15 @@ import { ValidatePortfolioModal } from './components/ValidatePortfolioModal';
 import { ReinvestModal } from './components/ReinvestModal';
 import {
   clearPersistedPortfolio,
-  loadPersistedPortfolio,
   sampleHoldingsFor,
-  savePersistedPortfolio,
 } from './utils/portfolioStorage';
+import {
+  loadWorkspace,
+  saveWorkspace,
+  switchWorkspace,
+  updateActivePortfolio,
+} from './utils/portfolioWorkspace';
+import type { WorkspaceKind, WorkspaceState } from './types/portfolioWorkspace';
 import { isoFromToday, todayIso, withDerivedMaturity } from './utils/maturity';
 import { trackEvent } from './utils/analytics';
 import { NavRefreshModal } from './components/NavRefreshModal';
@@ -59,7 +64,7 @@ import { AppTab, planUrlSync, tabFromHash } from './utils/tabRouting';
 import { RotateCcw, Download, Upload, ShieldCheck, FileSpreadsheet, FileText, CheckCircle2, X } from 'lucide-react';
 
 /** Browser storage as a StorageAdapter; null when unavailable (SSR/tests). */
-function windowLocalStorage(): StorageAdapter | null {
+function windowLocalStorageAdapter(): StorageAdapter | null {
   try {
     return typeof window !== 'undefined' ? window.localStorage : null;
   } catch {
@@ -78,31 +83,28 @@ function windowSessionStorage(): StorageAdapter | null {
 
 /** Persists onboarding when storage exists; failures are silent (guidance data only). */
 function persistOnboarding(state: OnboardingState): void {
-  const storage = windowLocalStorage();
+  const storage = windowLocalStorageAdapter();
   if (storage) saveOnboarding(storage, state);
 }
 
 export default function App() {
-  // Hydrate from localStorage when this browser has a saved portfolio; sample
-  // data otherwise. Everything is client-side — localStorage is the only storage.
+  // Hydrate the workspace (v2: separate sample and personal slots) when this
+  // browser has saved data; first visit boots empty behind the welcome gate.
+  // The welcome choice — sample via handleResetToSample / scratch via
+  // handleStartBlank — is what writes the first slot through the save effect.
   const initial = useMemo(() => {
-    const persisted = loadPersistedPortfolio();
+    const storage = windowLocalStorageAdapter();
+    const persisted = storage ? loadWorkspace(storage) : null;
     if (persisted) {
-      return {
-        ...persisted,
-        mode: persisted.mode ?? ('demo' as const),
-        prepayments: persisted.prepayments ?? ([] as DebtPrepaymentRecord[]),
-        needsWelcome: false,
-      };
+      return { workspace: persisted, needsWelcome: false };
     }
-    // First visit (nothing saved): boot empty and ask. The welcome choice —
-    // sample via handleResetToSample / scratch via handleStartBlank — is what
-    // writes the first portfolio through the normal save effect.
     return {
-      profileId: 'custom',
-      holdings: [] as Holding[],
-      mode: 'personal' as const,
-      prepayments: [] as DebtPrepaymentRecord[],
+      workspace: {
+        version: 2 as const,
+        active: 'personal' as const,
+        personal: null,
+        sample: null,
+      },
       needsWelcome: true,
     };
   }, []);
@@ -123,10 +125,13 @@ export default function App() {
     syncDocumentSeo(seoView);
     if (nextHash) window.history.replaceState(null, '', nextHash);
   }, [activeTab]);
-  const [currentProfileId, setCurrentProfileId] = useState<string>(initial.profileId);
-  const [holdings, setHoldings] = useState<Holding[]>(initial.holdings);
-  const [prepayments, setPrepayments] = useState<DebtPrepaymentRecord[]>(initial.prepayments);
-  const [portfolioMode, setPortfolioMode] = useState<'demo' | 'personal'>(initial.mode);
+  const [workspace, setWorkspace] = useState<WorkspaceState>(initial.workspace);
+  // Active-slot views. Every mutation below routes through mutateActive so
+  // the inactive slot's data is never touched.
+  const portfolioMode: 'demo' | 'personal' = workspace.active === 'sample' ? 'demo' : 'personal';
+  const holdings = (workspace.active === 'sample' ? workspace.sample?.holdings : workspace.personal?.holdings) ?? [];
+  const prepayments = (workspace.active === 'sample' ? workspace.sample?.prepayments : workspace.personal?.prepayments) ?? [];
+  const currentProfileId = (workspace.active === 'sample' ? workspace.sample?.profileId : workspace.personal?.profileId) ?? 'custom';
   const [rebalanceSourceId, setRebalanceSourceId] = useState<string | null>(null);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [restoreError, setRestoreError] = useState('');
@@ -141,7 +146,7 @@ export default function App() {
   // Task-based onboarding: intent picker shown after a successful welcome
   // path (once per fresh entry); the choice steers the landing tab only.
   const [onboarding, setOnboarding] = useState<OnboardingState>(() => {
-    const storage = windowLocalStorage();
+    const storage = windowLocalStorageAdapter();
     return storage ? loadOnboarding(storage) : { version: 1, intent: null, dismissed: false, milestones: {} };
   });
   const [intentPickerOpen, setIntentPickerOpen] = useState(false);
@@ -202,19 +207,56 @@ export default function App() {
     setIsValidateModalOpen(true);
   };
 
-  // Persist solely to browser localStorage; never sent to any backend server.
-  // Paused while the first-run welcome is up, so the empty boot state is not
-  // written before the visitor picks sample or scratch.
+  // ---- Workspace mutation boundary (Task 5) ----
+  // Every portfolio change routes here: it applies to the ACTIVE slot only
+  // and persists the whole workspace. `setHoldings`/`setPrepayments`/
+  // `setPortfolioMode` from the pre-workspace design are replaced by
+  // `mutateActive` + explicit workspace updates.
+  const mutateActive = (update: (p: { profileId: string; holdings: Holding[]; prepayments: DebtPrepaymentRecord[] }) => { profileId: string; holdings: Holding[]; prepayments: DebtPrepaymentRecord[] }) => {
+    setWorkspace((prev) => {
+      const next = updateActivePortfolio(prev, update);
+      const storage = windowLocalStorageAdapter();
+      if (storage) saveWorkspace(storage, next);
+      return next;
+    });
+  };
+
+  const setHoldings = (value: Holding[] | ((prev: Holding[]) => Holding[])) => {
+    mutateActive((p) => ({
+      ...p,
+      holdings: typeof value === 'function' ? (value as (prev: Holding[]) => Holding[])(p.holdings) : value,
+    }));
+  };
+
+  const setPrepayments = (value: DebtPrepaymentRecord[] | ((prev: DebtPrepaymentRecord[]) => DebtPrepaymentRecord[])) => {
+    mutateActive((p) => ({
+      ...p,
+      prepayments: typeof value === 'function' ? (value as (prev: DebtPrepaymentRecord[]) => DebtPrepaymentRecord[])(p.prepayments) : value,
+    }));
+  };
+
+  const setPortfolioMode = (mode: 'demo' | 'personal') => {
+    setWorkspace((prev) => {
+      const next = switchWorkspace(prev, mode === 'demo' ? 'sample' : 'personal');
+      const storage = windowLocalStorageAdapter();
+      if (storage) saveWorkspace(storage, next);
+      return next;
+    });
+  };
+
+  const setCurrentProfileId = (id: string) => {
+    mutateActive((p) => ({ ...p, profileId: id }));
+  };
+
+  // Persist the whole workspace to browser localStorage; never sent to any
+  // backend server. Paused while the first-run welcome is up, so no slot is
+  // written before the visitor picks a path. (Mutations also persist inline;
+  // this effect catches any state drift, e.g. the sample-slot lazy init.)
   useEffect(() => {
     if (welcomeOpen) return;
-    savePersistedPortfolio({
-      profileId: currentProfileId,
-      baseCurrency: 'INR',
-      holdings,
-      mode: portfolioMode,
-      prepayments,
-    });
-  }, [welcomeOpen, currentProfileId, holdings, portfolioMode, prepayments]);
+    const storage = windowLocalStorageAdapter();
+    if (storage) saveWorkspace(storage, workspace);
+  }, [welcomeOpen, workspace]);
 
   const currentProfile =
     DEMO_PROFILES.find((p) => p.id === currentProfileId) ?? DEMO_PROFILES[0];
@@ -223,36 +265,44 @@ export default function App() {
     (h) => h.isMatured || (h.daysToMaturity !== undefined && h.daysToMaturity <= 0)
   ).length;
 
-  // Add Single Holding
+  // Add Single Holding. In personal mode this edits the personal ledger.
+  // In sample mode the visitor is playing with demo data: their entry goes
+  // into the sample slot and they are told how to move it to their own
+  // ledger (the mode never flips silently — sample rows must not leak into
+  // personal data).
   const handleAddHolding = (newHolding: Holding) => {
     setHoldings((prev) => [newHolding, ...prev]);
-    setPortfolioMode('personal');
-    trackEvent('holding_added', { category: newHolding.category, currency: newHolding.currency });
+    trackEvent('holding_added', {
+      category: newHolding.category,
+      currency: newHolding.currency,
+      scope: portfolioMode,
+    });
   };
 
-  // Update Existing Holding
+  // Update Existing Holding (stays in the active slot)
   const handleUpdateHolding = (updatedHolding: Holding) => {
     setHoldings((prev) =>
       prev.map((h) => (h.id === updatedHolding.id ? updatedHolding : h))
     );
-    setPortfolioMode('personal');
-    trackEvent('holding_updated', { category: updatedHolding.category, currency: updatedHolding.currency });
+    trackEvent('holding_updated', {
+      category: updatedHolding.category,
+      currency: updatedHolding.currency,
+      scope: portfolioMode,
+    });
   };
 
-  // Delete Holding
+  // Delete Holding (stays in the active slot)
   const handleDeleteHolding = (id: string) => {
     setHoldings((prev) => prev.filter((h) => h.id !== id));
-    setPortfolioMode('personal');
   };
 
-  // Import Statement Holdings (Append)
+  // Import Statement Holdings (Append) — active slot only
   const handleImportHoldings = (imported: Holding[]) => {
     setHoldings((prev) => [...imported, ...prev]);
-    setPortfolioMode('personal');
-    trackEvent('sample_statement_imported', { count: imported.length });
+    trackEvent('sample_statement_imported', { count: imported.length, scope: portfolioMode });
   };
 
-  // Apply holdings from Validate & Simulate Portfolio flow
+  // Apply holdings from Validate & Simulate Portfolio flow — active slot only
   const handleApplyValidatedHoldings = (
     validatedHoldings: Holding[],
     strategy: 'replace' | 'append'
@@ -263,18 +313,23 @@ export default function App() {
     } else {
       setHoldings((prev) => [...validatedHoldings, ...prev]);
     }
-    setPortfolioMode('personal');
     setActiveTab('overview');
   };
 
-  // Start completely blank (0 holdings) for clean manual / Excel build
+  // Start completely blank (0 holdings) for clean manual / Excel build.
+  // Targets the PERSONAL slot with a switch: "start my portfolio" means the
+  // visitor's own ledger, from sample mode or the welcome screen alike.
+  // (The v1 legacy key is cleaned up; the v2 workspace write happens through
+  // the normal persist effect.)
   const handleStartBlank = () => {
     clearPersistedPortfolio();
-    setCurrentProfileId('custom');
-    setHoldings([]);
-    setPrepayments([]);
+    setWorkspace((prev) => {
+      const next = switchWorkspace({ ...prev, personal: { profileId: 'custom', holdings: [], prepayments: [] } }, 'personal');
+      const storage = windowLocalStorageAdapter();
+      if (storage) saveWorkspace(storage, next);
+      return next;
+    });
     setRebalanceSourceId(null);
-    setPortfolioMode('personal');
     setIsResetConfirmOpen(false);
     setActiveTab('overview');
     trackEvent('portfolio_cleared_blank');
@@ -425,22 +480,28 @@ export default function App() {
     if (newPrepayments.length > 0) {
       setPrepayments((prev) => [...newPrepayments, ...prev]);
     }
-    setPortfolioMode('personal');
     trackEvent('portfolio_rebalanced', {
       destinations: destinations.length,
       debt_prepayments: newPrepayments.length,
+      scope: portfolioMode,
     });
   };
 
-  // Reset to a fresh sample portfolio
+  // Reset to a fresh sample portfolio. Writes the SAMPLE slot and switches to
+  // it; the personal slot is untouched (protected sandbox).
   const handleResetToSample = () => {
     const profile = DEMO_PROFILES[0];
     clearPersistedPortfolio();
-    setCurrentProfileId(profile.id);
-    setHoldings(sampleHoldingsFor(profile));
-    setPrepayments([]);
+    setWorkspace((prev) => {
+      const next = switchWorkspace(
+        { ...prev, sample: { profileId: profile.id, holdings: sampleHoldingsFor(profile), prepayments: [] } },
+        'sample'
+      );
+      const storage = windowLocalStorageAdapter();
+      if (storage) saveWorkspace(storage, next);
+      return next;
+    });
     setRebalanceSourceId(null);
-    setPortfolioMode('demo');
     setIsResetConfirmOpen(false);
     trackEvent('portfolio_reset');
   };
@@ -598,6 +659,25 @@ export default function App() {
     if (storage) discardHandoff(storage);
     setHandoffRecord(null);
     trackEvent('handoff_cancelled');
+  };
+
+  // ---- Workspace switch (Task 5 sandbox) ----
+  const handleSwitchWorkspace = (target: WorkspaceKind) => {
+    if (target === workspace.active) return;
+    setWorkspace((prev) => {
+      // Switching to sample with no sample slot yet lazily initializes it
+      // from the built-in demo profile; personal is never auto-filled.
+      let next = switchWorkspace(prev, target);
+      if (target === 'sample' && !next.sample) {
+        const profile = DEMO_PROFILES[0];
+        next = { ...next, sample: { profileId: profile.id, holdings: sampleHoldingsFor(profile), prepayments: [] } };
+      }
+      const storage = windowLocalStorageAdapter();
+      if (storage) saveWorkspace(storage, next);
+      return next;
+    });
+    setRebalanceSourceId(null);
+    trackEvent('workspace_switched', { to: target });
   };
 
   // Export a portable JSON backup of the current ledger (v2: with prepayments)
@@ -770,6 +850,9 @@ export default function App() {
         maturedCount={maturedCount}
         onResetToSample={() => setIsResetConfirmOpen(true)}
         onOpenContact={() => openContact('question')}
+        workspaceActive={workspace.active}
+        hasPersonalPortfolio={(workspace.personal?.holdings.length ?? 0) > 0}
+        onSwitchWorkspace={handleSwitchWorkspace}
       />
 
       {/* Global hidden file input for restoring saved .xlsx / .csv / .json exports */}
@@ -831,6 +914,9 @@ export default function App() {
             onDeleteHolding={handleDeleteHolding}
             onOpenValidateModal={openValidateModal}
             onOpenAddModal={() => openAddModal()}
+            onReturnToPersonal={
+              workspace.personal ? () => handleSwitchWorkspace('personal') : undefined
+            }
           />
         )}
 
@@ -1080,7 +1166,6 @@ export default function App() {
         onDeleteHolding={handleDeleteHolding}
         onReplaceHoldings={(nextHoldings) => {
           setHoldings(nextHoldings);
-          setPortfolioMode('personal');
           setCurrentProfileId('custom');
         }}
         onAppendHoldings={handleImportHoldings}
