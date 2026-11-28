@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { AssetCategory, Holding } from '../../types/wealth';
 import { holdingFromDraft, type HoldingDraft } from '../holdingDraft';
+import { HelpPopover } from '../../components/HelpPopover';
 
 interface HoldingFormProps {
   initial: HoldingDraft;
@@ -53,10 +54,11 @@ export function HoldingForm({ initial, existing, onSave, onCancel }: HoldingForm
   };
 
   const id = (name: string) => `${uid}-${name}`;
-  const text = (name: keyof HoldingDraft, label: string, extra?: { decimal?: boolean }) => (
+  const text = (name: keyof HoldingDraft, label: string, extra?: { decimal?: boolean; help?: 'invested-value' | 'current-value' | 'maturity' }) => (
     <div>
       <label htmlFor={id(name)} className={labelClass}>
         {label}
+        {extra?.help && <HelpPopover term={extra.help} className="ml-1" />}
       </label>
       <input
         id={id(name)}
@@ -108,8 +110,8 @@ export function HoldingForm({ initial, existing, onSave, onCancel }: HoldingForm
           </label>
           <div id={id('currency')} className={fieldClass}>INR</div>
         </div>
-        {text('investedAmount', 'Amount you put in', { decimal: true })}
-        {text('currentValue', 'Worth today', { decimal: true })}
+        {text('investedAmount', 'Amount you put in', { decimal: true, help: 'invested-value' })}
+        {text('currentValue', 'Worth today', { decimal: true, help: 'current-value' })}
         {text('interestRatePct', 'Yearly interest rate % (optional)', { decimal: true })}
         <div>
           <label htmlFor={id('maturityDate')} className={labelClass}>

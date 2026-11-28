@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Holding } from '../types/wealth';
 import { refreshMutualFundNavs, searchFunds, NavRefreshOutcome } from '../utils/navRefresh';
 import { formatCurrency } from '../utils/currency';
+import { HelpPopover } from './HelpPopover';
 import { X, RefreshCw, CheckCircle2, AlertCircle, Search, Link2 } from 'lucide-react';
 
 interface NavRefreshModalProps {
@@ -83,11 +84,14 @@ export const NavRefreshModal: React.FC<NavRefreshModalProps> = ({
 
         {phase === 'confirm' && (
           <div className="mt-4 space-y-4 text-xs">
-            <p className="text-ink/70 leading-relaxed">
-              Pulls today's published NAVs from AMFI's feed (via mfapi.in, keyless and
-              client-side) and re-values each fund as units × latest NAV. On the first
-              refresh, current value is adopted as units; afterwards valuations track the
-              published NAV.
+            <p className="text-ink/70 leading-relaxed inline-flex items-start gap-1.5">
+              <span>
+                Pulls today's published NAVs from AMFI's feed (via mfapi.in, keyless and
+                client-side) and re-values each fund as units × latest NAV. On the first
+                refresh, current value is adopted as units; afterwards valuations track the
+                published NAV.
+              </span>
+              <HelpPopover term="nav" />
             </p>
             <div className="bg-mist border border-slate-700 rounded-lg p-3 text-2xs text-ink/70 leading-relaxed">
               {funds.length > 0 ? (

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AssetCategory, Holding, TaxTag } from '../types/wealth';
 import { daysBetween, todayIso } from '../utils/maturity';
+import { HelpPopover } from './HelpPopover';
 import { X, Plus, Pencil, AlertCircle } from 'lucide-react';
 
 interface AddHoldingModalProps {
@@ -307,7 +308,9 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Tax Tag */}
             <div>
-              <label className="block text-ink/70 mb-1 font-medium">Tax Classification</label>
+              <label className="block text-ink/70 mb-1 font-medium inline-flex items-center gap-1">
+                Tax Classification <HelpPopover term="tax-tag" />
+              </label>
               <select
                 value={taxTag}
                 onChange={(e) => setTaxTag(e.target.value as TaxTag)}

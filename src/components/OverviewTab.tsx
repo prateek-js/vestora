@@ -36,6 +36,7 @@ import {
 import { generatePortfolioPdfReport } from '../utils/pdfReport';
 import { loadViews, saveView, deleteView, sortHoldings, withCurrentValue } from '../utils/ledgerViews';
 import { PortfolioHealthPanel } from './PortfolioHealthPanel';
+import { HelpPopover } from './HelpPopover';
 import { todayIso } from '../utils/maturity';
 import type { LedgerSort, LedgerView } from '../types/ledger';
 import { LedgerToolbar } from './LedgerToolbar';
@@ -817,7 +818,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         <div className="bg-paper border border-slate-700 shadow-ink/10 shadow-sm rounded-xl p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-ink/70">Portfolio Risk Score</span>
+              <span className="text-ink/70 inline-flex items-center gap-1">
+                Portfolio Risk Score
+                <HelpPopover term="risk-score" />
+              </span>
               <span
                 className={`inline-flex items-center gap-1 font-medium ${
                   riskScore.score === 0
@@ -1417,8 +1421,16 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                     <tr>
                       <th className="py-3 px-4 font-medium">Instrument</th>
                       <th className="py-3 px-4 font-medium">Category</th>
-                      <th className="py-3 px-4 text-right font-medium">Invested</th>
-                      <th className="py-3 px-4 text-right font-medium">Current Value</th>
+                      <th className="py-3 px-4 text-right font-medium">
+                        <span className="inline-flex items-center gap-1">
+                          Invested <HelpPopover term="invested-value" />
+                        </span>
+                      </th>
+                      <th className="py-3 px-4 text-right font-medium">
+                        <span className="inline-flex items-center gap-1">
+                          Current Value <HelpPopover term="current-value" />
+                        </span>
+                      </th>
                       <th className="py-3 px-4 text-right font-medium">Return</th>
                       <th className="py-3 px-4 font-medium">Maturity</th>
                       <th className="py-3 px-4 text-center font-medium">Action</th>

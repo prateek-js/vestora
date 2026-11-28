@@ -3,6 +3,7 @@ import { Holding, MacroParameters, PortfolioAllocation } from '../types/wealth';
 import type { MacroScenario, SavedScenario } from '../types/portfolioScenario';
 import { loadScenarios, saveScenario, deleteScenario, scenarioStatus } from '../utils/portfolioScenarios';
 import { SavedScenarioPanel } from './SavedScenarioPanel';
+import { HelpPopover } from './HelpPopover';
 import { logAnalytics, trackEvent } from '../utils/analytics';
 import { formatCurrency, formatPercent } from '../utils/currency';
 import {
@@ -601,7 +602,10 @@ export const MacroSimulatorTab: React.FC<MacroSimulatorTabProps> = ({
         {/* Outcome Summary Metric Strip */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs font-mono">
           <div className="bg-mist p-3 rounded-lg border border-slate-700/80">
-            <span className="text-ink/70 block">Baseline End Net Worth:</span>
+            <span className="text-ink/70 block inline-flex items-center gap-1">
+              Baseline End Net Worth:
+              <HelpPopover term="nominal-value" />
+            </span>
             <span className="text-base font-bold text-ink">
               {formatCurrency(simResult.finalBaselineNetWorth, { compact: true })}
             </span>
