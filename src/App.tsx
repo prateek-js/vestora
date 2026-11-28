@@ -57,6 +57,9 @@ import {
 import type { StorageAdapter } from './utils/storageAdapter';
 import { consumeHandoff, discardHandoff, readHandoff, type HandoffRecord } from './utils/portfolioHandoff';
 import { PortfolioHandoffModal } from './components/PortfolioHandoffModal';
+import { ImportAssistant } from './components/ImportAssistant';
+import type { ImportRequest, ImportStrategy, ImportPreview } from './types/portfolioImport';
+import { applyImport } from './utils/portfolioImport';
 import { PortfolioChatDrawer } from './components/PortfolioChatDrawer';
 import { ContactMakerModal, type ContactTopicId } from './components/ContactMaker';
 import { syncDocumentSeo } from './utils/seo';
@@ -178,6 +181,8 @@ export default function App() {
   const [editingHolding, setEditingHolding] = useState<Holding | null>(null);
   const [draftHolding, setDraftHolding] = useState<Holding | null>(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  // Unified import assistant (Task 6): all file-import entry points route here.
+  const [importRequest, setImportRequest] = useState<ImportRequest | null>(null);
   const [isValidateModalOpen, setIsValidateModalOpen] = useState(false);
   const [validateInitialTab, setValidateInitialTab] = useState<'excel' | 'manual' | 'reset'>('excel');
   const [isNavRefreshOpen, setIsNavRefreshOpen] = useState(false);
@@ -583,6 +588,11 @@ export default function App() {
 
   // ---- Setup checklist (Task 3) ----
   const activePortfolio = { profileId: currentProfileId, holdings, prepayments };
+  // Latest active portfolio for async callbacks (chat import commit).
+  const activePortfolioRef = useRef(activePortfolio);
+  useEffect(() => {
+    activePortfolioRef.current = activePortfolio;
+  }, [currentProfileId, holdings, prepayments]);
   const checklist = checklistStatus(onboarding, activePortfolio, portfolioMode);
 
   const updateOnboarding = (next: OnboardingState) => {
@@ -678,6 +688,29 @@ export default function App() {
     });
     setRebalanceSourceId(null);
     trackEvent('workspace_switched', { to: target });
+  };
+
+  // ---- Unified import assistant (Task 6) ----
+  const openImportAssistant = (intent: 'holdings' | 'restore', source: ImportRequest['source']) => {
+    setImportRequest({ intent, source });
+  };
+
+  // Single commit path: parse previews go through applyImport so replace/
+  // append semantics (including prepayment handling) are defined once, then
+  // land in the ACTIVE slot via the workspace boundary.
+  const handleImportApply = (preview: ImportPreview, strategy: ImportStrategy) => {
+    setImportRequest(null);
+    const next = applyImport(activePortfolioRef.current, preview, strategy);
+    mutateActive(() => next);
+    setCurrentProfileId('custom');
+    setActiveTab('overview');
+    trackEvent('portfolio_imported', {
+      count: preview.holdings.length,
+      strategy,
+      format: preview.sourceFormat,
+      intent: preview.prepayments ? 'restore' : 'holdings',
+      scope: workspace.active,
+    });
   };
 
   // Export a portable JSON backup of the current ledger (v2: with prepayments)
@@ -792,18 +825,47 @@ export default function App() {
           onChooseImport={handleWelcomeImport}
         />
         {welcomeImportIntent && (
-          <ValidatePortfolioModal
-            isOpen
-            onClose={handleCloseWelcomeImport}
-            currentHoldings={holdings}
-            initialTab="excel"
-            importIntent={welcomeImportIntent}
-            onApplyHoldings={(importedHoldings, strategy) =>
-              commitWelcomeImport(importedHoldings, undefined, strategy)
-            }
-            onApplyRestore={commitWelcomeImport}
-            onStartBlank={handleChooseScratch}
-            onRestoreDemo={handleChooseSample}
+          <ImportAssistant
+            request={{ intent: welcomeImportIntent, source: 'welcome' }}
+            current={{ profileId: currentProfileId, holdings, prepayments }}
+            onCancel={handleCloseWelcomeImport}
+            onApply={(preview, strategy) => {
+              const committed = applyImport(
+                { profileId: 'custom', holdings, prepayments },
+                preview,
+                strategy
+              );
+              setImportRequest(null);
+              setWelcomeImportIntent(null);
+              clearPersistedPortfolio();
+              setWorkspace((prev) => {
+                const next: WorkspaceState = {
+                  ...prev,
+                  active: 'personal',
+                  personal: committed,
+                };
+                const storage = windowLocalStorageAdapter();
+                if (storage) saveWorkspace(storage, next);
+                return next;
+              });
+              setRebalanceSourceId(null);
+              setWelcomeChoice(null);
+              setWelcomeOpen(false);
+              setActiveTab('overview');
+              setIntentPickerOpen(true);
+              trackEvent('welcome_portfolio_imported', {
+                count: preview.holdings.length,
+                strategy,
+                with_prepayments: Boolean(preview.prepayments?.length),
+              });
+            }}
+            onOpenManualBatch={() => {
+              setWelcomeImportIntent(null);
+              // Manual batch inside the app shell: make the scratch choice
+              // first so the visitor has a ledger to edit.
+              handleChooseScratch();
+              openValidateModal('manual');
+            }}
           />
         )}
       </>
@@ -834,7 +896,7 @@ export default function App() {
         setActiveTab={setActiveTab}
         holdingsCount={holdings.length}
         onOpenAddModal={() => openAddModal()}
-        onOpenUploadModal={() => setIsUploadModalOpen(true)}
+        onOpenUploadModal={() => openImportAssistant('holdings', 'toolbar')}
         onOpenValidateModal={() => openValidateModal('excel')}
         onOpenNavRefresh={() => setIsNavRefreshOpen(true)}
         onExportExcel={handleExportExcel}
@@ -917,6 +979,7 @@ export default function App() {
             onReturnToPersonal={
               workspace.personal ? () => handleSwitchWorkspace('personal') : undefined
             }
+            onOpenImport={() => openImportAssistant('holdings', 'ledger')}
           />
         )}
 
@@ -1022,6 +1085,18 @@ export default function App() {
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
         onImportHoldings={handleImportHoldings}
+      />
+
+      {/* Unified import assistant (Task 6): all file entry points */}
+      <ImportAssistant
+        request={importRequest}
+        current={activePortfolio}
+        onCancel={() => setImportRequest(null)}
+        onApply={handleImportApply}
+        onOpenManualBatch={() => {
+          setImportRequest(null);
+          openValidateModal('manual');
+        }}
       />
 
       <NavRefreshModal
@@ -1182,6 +1257,7 @@ export default function App() {
         }}
         onOpenEditModal={openEditModal}
         onOpenAddModal={openAddModal}
+        onRequestImport={(file) => openImportAssistant('holdings', 'chat')}
       />
     </div>
   );

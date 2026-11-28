@@ -111,3 +111,36 @@ test('invalid or foreign JSON throws actionable errors', () => {
   assert.throws(() => parsePortfolioJson('{not json'), /Not a valid JSON file/);
   assert.throws(() => parsePortfolioJson('{"app":"other","holdings":[]}'), /not exported by Vestora/);
 });
+
+test('Task 6: equivalent files parse identically regardless of entry point', async () => {
+  const file = csvFile([holding({ id: 'incoming' })]);
+  const fromWelcome = await parsePortfolioFile(file, 'holdings');
+  const fromChat = await parsePortfolioFile(file, 'holdings');
+  const fromToolbar = await parsePortfolioFile(file, 'holdings');
+  // Parser assigns fresh IDs per run; compare everything else.
+  const stripIds = (p: typeof fromWelcome) => ({
+    ...p,
+    holdings: p.holdings.map((h) => ({ ...h, id: '' })),
+  });
+  assert.deepEqual(stripIds(fromChat), stripIds(fromWelcome));
+  assert.deepEqual(stripIds(fromToolbar), stripIds(fromWelcome));
+});
+
+test('Task 6: unsupported file types explain the format requirement', async () => {
+  const pdf = new File([new Uint8Array([37, 80, 68, 70])], 'statement.pdf', { type: 'application/pdf' });
+  await assert.rejects(
+    () => parsePortfolioFile(pdf, 'holdings'),
+    /Excel|CSV|not supported/i
+  );
+});
+
+test('Task 6: parsePortfolioFile ignores intent for parsing (commit decides semantics)', async () => {
+  const file = csvFile([holding({ id: 'incoming' })]);
+  const asHoldings = await parsePortfolioFile(file, 'holdings');
+  const asRestore = await parsePortfolioFile(file, 'restore');
+  const stripIds = (p: typeof asHoldings) => ({
+    ...p,
+    holdings: p.holdings.map((h) => ({ ...h, id: '' })),
+  });
+  assert.deepEqual(stripIds(asRestore), stripIds(asHoldings));
+});

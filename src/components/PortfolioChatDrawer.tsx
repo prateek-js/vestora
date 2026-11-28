@@ -60,6 +60,8 @@ interface PortfolioChatDrawerProps {
   onOpenForm?: (req: { mode: 'add' | 'edit'; holding?: Holding; draft?: Holding }) => void;
   /** Called before the close in NAVIGATE handling — the host may translate the tab (e.g. to a demo chapter). */
   mapTabToTarget?: (tab: 'overview' | 'rebalance' | 'radar' | 'tax' | 'simulator') => void;
+  /** When provided, chat file drops route to the unified import assistant instead of the chat's inline preview. */
+  onRequestImport?: (file: File) => void;
 }
 
 interface QuickChip {
@@ -119,6 +121,7 @@ export const PortfolioChatDrawer: React.FC<PortfolioChatDrawerProps> = ({
   subtitle,
   onOpenForm,
   mapTabToTarget,
+  onRequestImport,
 }) => {
   const [internalIsOpen, setInternalIsOpen] = useState(false);
   const isOpen = open !== undefined ? open : internalIsOpen;
@@ -211,6 +214,12 @@ export const PortfolioChatDrawer: React.FC<PortfolioChatDrawerProps> = ({
   };
 
   const handleFileImport = async (file: File) => {
+    // Unified import routing (Task 6): when the host provides the assistant,
+    // file drops go there instead of the chat's inline preview.
+    if (onRequestImport) {
+      onRequestImport(file);
+      return;
+    }
     const userMsg: ChatMessage = {
       id: `usr-file-${Date.now()}`,
       sender: 'user',

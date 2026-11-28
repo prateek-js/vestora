@@ -175,6 +175,8 @@ interface OverviewTabProps {
   onOpenAddModal: () => void;
   /** When set (sample mode), offers returning to the visitor's own ledger. */
   onReturnToPersonal?: () => void;
+  /** When set, file-import actions open the unified assistant instead of the legacy modal. */
+  onOpenImport?: () => void;
 }
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({
@@ -189,6 +191,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   onOpenValidateModal,
   onOpenAddModal,
   onReturnToPersonal,
+  onOpenImport,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -592,7 +595,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             <button
               type="button"
               data-tour="import-card"
-              onClick={() => onOpenValidateModal('excel')}
+              onClick={() => (onOpenImport ? onOpenImport() : onOpenValidateModal('excel'))}
               className="group text-left bg-ink hover:bg-ink/90 border border-emerald-600/60 rounded-xl p-5 transition-colors duration-150 flex flex-col justify-between gap-4 shadow-lg shadow-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 focus-visible:ring-offset-mist"
             >
               <div className="space-y-2.5">
@@ -1304,7 +1307,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onOpenValidateModal('excel')}
+                    onClick={() => (onOpenImport ? onOpenImport() : onOpenValidateModal('excel'))}
                     className="px-4 py-2 text-xs font-medium text-ink bg-mist hover:bg-ink/5 border border-slate-700 rounded-lg transition-colors flex items-center gap-1.5"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -1563,7 +1566,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             <span>Want to test with your own numbers instead?</span>
             <button
               type="button"
-              onClick={() => onOpenValidateModal('excel')}
+              onClick={() => (onOpenImport ? onOpenImport() : onOpenValidateModal('excel'))}
               className="text-emerald-700 hover:text-emerald-800 font-medium inline-flex items-center gap-1.5 transition-colors"
             >
               <RotateCcw className="w-3 h-3" />

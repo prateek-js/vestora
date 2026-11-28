@@ -221,7 +221,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="fixed inset-0 z-40"
                     onClick={() => setIsMenuOpen(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-80 bg-paper border border-slate-700 rounded-xl shadow-ink/10 shadow-lg p-3 z-50 text-ink space-y-3 max-h-[82vh] overflow-y-auto">
+                  <div className="absolute right-0 mt-2 w-80 bg-paper border border-slate-700 rounded-xl shadow-ink/10 shadow-lg p-3 z-50 text-ink space-y-3 max-h-[82vh] overflow-y-auto text-xs">
                     {/* Save & Restore */}
                     <div className="space-y-1 pb-2.5 border-b border-slate-700">
                       <div className="px-1 pb-1 text-2xs font-medium text-ink/70 flex items-center justify-between">
@@ -240,7 +240,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           className="px-2.5 py-2 text-left rounded-lg bg-mist hover:bg-ink/5 border border-slate-700 disabled:opacity-45 text-ink transition-colors flex items-center gap-2"
                         >
                           <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                          <span className="font-medium">Excel (.xlsx)</span>
+                          <span className="font-medium text-xs">Excel (.xlsx)</span>
                         </button>
                         <button
                           type="button"
@@ -252,7 +252,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           className="px-2.5 py-2 text-left rounded-lg bg-mist hover:bg-ink/5 border border-slate-700 disabled:opacity-45 text-ink transition-colors flex items-center gap-2"
                         >
                           <Download className="w-3.5 h-3.5 text-debt shrink-0" />
-                          <span className="font-medium">CSV (.csv)</span>
+                          <span className="font-medium text-xs">CSV (.csv)</span>
                         </button>
                         <button
                           type="button"
@@ -264,7 +264,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           className="px-2.5 py-2 text-left rounded-lg bg-mist hover:bg-ink/5 border border-slate-700 disabled:opacity-45 text-ink transition-colors flex items-center gap-2"
                         >
                           <FileText className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                          <span className="font-medium">PDF Report</span>
+                          <span className="font-medium text-xs">PDF Report</span>
                         </button>
                         <button
                           type="button"
@@ -276,7 +276,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           className="px-2.5 py-2 text-left rounded-lg bg-mist hover:bg-ink/5 border border-slate-700 disabled:opacity-45 text-ink transition-colors flex items-center gap-2"
                         >
                           <Download className="w-3.5 h-3.5 text-ink/70 shrink-0" />
-                          <span className="font-medium">JSON</span>
+                          <span className="font-medium text-xs">JSON</span>
                         </button>
                       </div>
 
