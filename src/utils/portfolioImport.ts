@@ -114,10 +114,9 @@ export function applyImport(
     };
   }
 
-  const restoredPrepayments =
-    preview.sourceFormat === 'json' && Array.isArray(preview.prepayments)
-      ? preview.prepayments.filter((p) => typeof p?.id === 'string' && typeof p?.amountInBase === 'number')
-      : [];
+  const restoredPrepayments = Array.isArray(preview.prepayments)
+    ? preview.prepayments.filter((p) => typeof p?.id === 'string' && typeof p?.amountInBase === 'number')
+    : [];
 
   return {
     profileId: 'custom',

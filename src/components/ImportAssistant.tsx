@@ -12,9 +12,12 @@ import {
 import type { ImportPreview, ImportRequest, ImportStrategy } from '../types/portfolioImport';
 import type { PortfolioState } from '../types/portfolioWorkspace';
 import type { Holding } from '../types/wealth';
+import type { ReconciliationDecision } from '../utils/importReconciliation';
+import { reconcileImport } from '../utils/importReconciliation';
 import { parsePortfolioFile } from '../utils/portfolioImport';
 import { formatCurrency } from '../utils/currency';
 import { useDialogA11y } from '../utils/dialogA11y';
+import { ImportReconciliationPanel } from './ImportReconciliationPanel';
 
 interface ImportAssistantProps {
   request: ImportRequest | null;
@@ -43,6 +46,10 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
   const [dragActive, setDragActive] = useState(false);
   const [strategy, setStrategy] = useState<ImportStrategy>('replace');
   const [applied, setApplied] = useState(false);
+  // Task 13 reconciliation: Apply is blocked until every match is decided.
+  const [reconciliationReady, setReconciliationReady] = useState(true);
+  const reconciliationSummaryRef = useRef<(() => ReconciliationDecision[]) | null>(null);
+  const reconciliationSummary = useRef('');
   // Guards against a slow earlier file-read overwriting a newer selection.
   const readTokenRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -333,10 +340,21 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
                 </div>
                 {strategy === 'append' && current.holdings.length > 0 && (
                   <span className="text-2xs text-ink/70">
-                    {current.holdings.length} existing holdings ({formatCurrency(currentTotal, { compact: true })}) stay; overlapping rows are not detected yet.
+                    {current.holdings.length} existing holdings ({formatCurrency(currentTotal, { compact: true })}) stay.
                   </span>
                 )}
               </div>
+
+              {/* Reconciliation review (Task 13): per-row decisions for matches */}
+              {strategy === 'append' && current.holdings.length > 0 && preview.holdings.length > 0 && (
+                <ImportReconciliationPanel
+                  existing={current.holdings}
+                  incoming={preview.holdings}
+                  sourceFormat={preview.sourceFormat}
+                  onDecided={(ready, summary) => setReconciliationReady(ready)}
+                  summaryRef={reconciliationSummaryRef}
+                />
+              )}
             </div>
           )}
         </div>
@@ -359,10 +377,27 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
                 type="button"
                 onClick={() => {
                   if (applied) return;
+                  if (!reconciliationReady) return; // undecided matches block Apply
                   setApplied(true);
+                  // With append + reconciliation decisions, commit the
+                  // reconciled set (updates/keeps/skips already resolved).
+                  // The reconciled array REPLACES the ledger, so it is sent
+                  // as a replace of holdings that already include updates.
+                  if (strategy === 'append' && reconciliationSummaryRef.current) {
+                    const decisions = reconciliationSummaryRef.current();
+                    const result = reconcileImport(current.holdings, preview.holdings, decisions);
+                    // The reconciled array IS the whole ledger: send it as a
+                    // replace, but preserve the ledger's current prepayments
+                    // by carrying them in the preview.
+                    onApply(
+                      { ...preview, holdings: result.holdings, prepayments: current.prepayments, warnings: [...preview.warnings, `Reconciled: ${result.added} added, ${result.updated} updated, ${result.skipped} skipped`] },
+                      'replace'
+                    );
+                    return;
+                  }
                   onApply(preview, strategy);
                 }}
-                disabled={applied}
+                disabled={applied || !reconciliationReady}
                 className="px-5 py-2 text-xs font-semibold text-paper bg-ink hover:bg-ink/90 disabled:opacity-50 rounded-lg transition-colors flex items-center gap-2"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
