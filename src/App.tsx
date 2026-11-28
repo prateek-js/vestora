@@ -26,6 +26,17 @@ import {
   switchWorkspace,
   updateActivePortfolio,
 } from './utils/portfolioWorkspace';
+import { PortfolioHistoryModal } from './components/PortfolioHistoryModal';
+import {
+  EMPTY_HISTORY,
+  clearHistory,
+  loadHistory,
+  recordHistory,
+  saveHistory,
+  undoHistory,
+  redoHistory,
+  type PortfolioHistory,
+} from './utils/portfolioHistory';
 import type { WorkspaceKind, WorkspaceState } from './types/portfolioWorkspace';
 import { isoFromToday, todayIso, withDerivedMaturity } from './utils/maturity';
 import { trackEvent } from './utils/analytics';
@@ -132,6 +143,11 @@ export default function App() {
     if (nextHash) window.history.replaceState(null, '', nextHash);
   }, [activeTab]);
   const [workspace, setWorkspace] = useState<WorkspaceState>(initial.workspace);
+  // Latest workspace for pre-mutation history snapshots (Task 12).
+  const workspaceRef = useRef(workspace);
+  useEffect(() => {
+    workspaceRef.current = workspace;
+  }, [workspace]);
   // Active-slot views. Every mutation below routes through mutateActive so
   // the inactive slot's data is never touched.
   const portfolioMode: 'demo' | 'personal' = workspace.active === 'sample' ? 'demo' : 'personal';
@@ -215,12 +231,64 @@ export default function App() {
     setIsValidateModalOpen(true);
   };
 
+  // ---- Recovery history (Task 12) ----
+  const [history, setHistory] = useState<PortfolioHistory>(() => {
+    const storage = windowLocalStorageAdapter();
+    return storage ? loadHistory(storage) : EMPTY_HISTORY;
+  });
+  const historyRef = useRef(history);
+  useEffect(() => {
+    historyRef.current = history;
+  }, [history]);
+
+  const persistHistory = (next: PortfolioHistory) => {
+    setHistory(next);
+    const storage = windowLocalStorageAdapter();
+    if (storage) {
+      const result = saveHistory(storage, next);
+      if (!result.ok && next.past.length > 0) {
+        // Persistence failed — recovery still works in memory for this
+        // session; never claim it was saved.
+        console.warn('Vestora: recovery history could not be saved (storage unavailable).');
+      }
+    }
+  };
+
+  /** Records the CURRENT workspace into history before a mutation is applied. */
+  const recordBeforeMutation = (label: string) => {
+    persistHistory(recordHistory(historyRef.current, workspaceRef.current, label, new Date().toISOString()));
+  };
+
+  const handleUndo = () => {
+    const undone = undoHistory(historyRef.current, workspaceRef.current);
+    if (undone.history === historyRef.current && undone.workspace === workspaceRef.current) return;
+    setWorkspace(undone.workspace);
+    const storage = windowLocalStorageAdapter();
+    if (storage) saveWorkspace(storage, undone.workspace);
+    setHistory(undone.history);
+    trackEvent('history_undo', { past_left: undone.history.past.length });
+  };
+
+  const handleRedo = () => {
+    const redone = redoHistory(historyRef.current, workspaceRef.current);
+    if (redone.history === historyRef.current && redone.workspace === workspaceRef.current) return;
+    setWorkspace(redone.workspace);
+    const storage = windowLocalStorageAdapter();
+    if (storage) saveWorkspace(storage, redone.workspace);
+    setHistory(redone.history);
+    trackEvent('history_redo', { future_left: redone.history.future.length });
+  };
+
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+
   // ---- Workspace mutation boundary (Task 5) ----
   // Every portfolio change routes here: it applies to the ACTIVE slot only
   // and persists the whole workspace. `setHoldings`/`setPrepayments`/
   // `setPortfolioMode` from the pre-workspace design are replaced by
-  // `mutateActive` + explicit workspace updates.
-  const mutateActive = (update: (p: { profileId: string; holdings: Holding[]; prepayments: DebtPrepaymentRecord[] }) => { profileId: string; holdings: Holding[]; prepayments: DebtPrepaymentRecord[] }) => {
+  // `mutateActive` + explicit workspace updates. Task 12 records history
+  // before the change so every route is reversible.
+  const mutateActive = (update: (p: { profileId: string; holdings: Holding[]; prepayments: DebtPrepaymentRecord[] }) => { profileId: string; holdings: Holding[]; prepayments: DebtPrepaymentRecord[] }, reasonLabel?: string) => {
+    if (reasonLabel) recordBeforeMutation(reasonLabel);
     setWorkspace((prev) => {
       const next = updateActivePortfolio(prev, update);
       const storage = windowLocalStorageAdapter();
@@ -279,7 +347,7 @@ export default function App() {
   // ledger (the mode never flips silently — sample rows must not leak into
   // personal data).
   const handleAddHolding = (newHolding: Holding) => {
-    setHoldings((prev) => [newHolding, ...prev]);
+    mutateActive((p) => ({ ...p, holdings: [newHolding, ...p.holdings] }), 'Add holding');
     trackEvent('holding_added', {
       category: newHolding.category,
       currency: newHolding.currency,
@@ -289,9 +357,10 @@ export default function App() {
 
   // Update Existing Holding (stays in the active slot)
   const handleUpdateHolding = (updatedHolding: Holding) => {
-    setHoldings((prev) =>
-      prev.map((h) => (h.id === updatedHolding.id ? updatedHolding : h))
-    );
+    mutateActive((p) => ({
+      ...p,
+      holdings: p.holdings.map((h) => (h.id === updatedHolding.id ? updatedHolding : h)),
+    }), 'Edit holding');
     trackEvent('holding_updated', {
       category: updatedHolding.category,
       currency: updatedHolding.currency,
@@ -301,12 +370,12 @@ export default function App() {
 
   // Delete Holding (stays in the active slot)
   const handleDeleteHolding = (id: string) => {
-    setHoldings((prev) => prev.filter((h) => h.id !== id));
+    mutateActive((p) => ({ ...p, holdings: p.holdings.filter((h) => h.id !== id) }), 'Delete holding');
   };
 
   // Import Statement Holdings (Append) — active slot only
   const handleImportHoldings = (imported: Holding[]) => {
-    setHoldings((prev) => [...imported, ...prev]);
+    mutateActive((p) => ({ ...p, holdings: [...imported, ...p.holdings] }), 'Import holdings');
     trackEvent('sample_statement_imported', { count: imported.length, scope: portfolioMode });
   };
 
@@ -330,6 +399,7 @@ export default function App() {
   // (The v1 legacy key is cleaned up; the v2 workspace write happens through
   // the normal persist effect.)
   const handleStartBlank = () => {
+    recordBeforeMutation('Start blank');
     clearPersistedPortfolio();
     setWorkspace((prev) => {
       const next = switchWorkspace({ ...prev, personal: { profileId: 'custom', holdings: [], prepayments: [] } }, 'personal');
@@ -355,6 +425,7 @@ export default function App() {
     solution: ReinvestmentSolution,
     deployedAmount: number
   ) => {
+    recordBeforeMutation('Reinvest matured capital');
     const remainingHoldings = holdings.filter((h) => h.id !== sourceHolding.id);
 
     let newCategory = 'MUTUAL_FUND';
@@ -403,6 +474,7 @@ export default function App() {
   }) => {
     const source = holdings.find((h) => h.id === sourceHoldingId);
     if (!source || movedAmountInBase <= 0 || destinations.length === 0) return;
+    recordBeforeMutation('Execute rebalance');
 
     const sourceValueInBase = source.currentValue;
     const movedRatio = sourceValueInBase > 0 ? Math.min(1, movedAmountInBase / sourceValueInBase) : 1;
@@ -498,6 +570,7 @@ export default function App() {
   // Reset to a fresh sample portfolio. Writes the SAMPLE slot and switches to
   // it; the personal slot is untouched (protected sandbox).
   const handleResetToSample = () => {
+    recordBeforeMutation('Load sample portfolio');
     const profile = DEMO_PROFILES[0];
     clearPersistedPortfolio();
     setWorkspace((prev) => {
@@ -665,9 +738,9 @@ export default function App() {
       strategy === 'append'
         ? [...incomingHoldings, ...holdings]
         : incomingHoldings;
-    setHoldings(merged);
+    recordBeforeMutation('Continue from demo');
+    mutateActive((p) => ({ ...p, holdings: merged, profileId: 'custom' }));
     setPortfolioMode('personal');
-    setCurrentProfileId('custom');
     setHandoffRecord(null);
     setActiveTab('overview');
     trackEvent('handoff_committed', { count: incomingHoldings.length, strategy });
@@ -710,7 +783,7 @@ export default function App() {
   const handleImportApply = (preview: ImportPreview, strategy: ImportStrategy) => {
     setImportRequest(null);
     const next = applyImport(activePortfolioRef.current, preview, strategy);
-    mutateActive(() => next);
+    mutateActive(() => next, preview.sourceFormat === 'json' ? 'Restore backup' : 'Import file');
     setCurrentProfileId('custom');
     setActiveTab('overview');
     trackEvent('portfolio_imported', {
@@ -924,6 +997,11 @@ export default function App() {
         workspaceActive={workspace.active}
         hasPersonalPortfolio={(workspace.personal?.holdings.length ?? 0) > 0}
         onSwitchWorkspace={handleSwitchWorkspace}
+        canUndo={history.past.length > 0}
+        canRedo={history.future.length > 0}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onOpenHistory={() => setIsHistoryOpen(true)}
       />
 
       {/* Global hidden file input for restoring saved .xlsx / .csv / .json exports */}
@@ -1136,7 +1214,9 @@ export default function App() {
         isOpen={isNavRefreshOpen}
         onClose={() => setIsNavRefreshOpen(false)}
         holdings={holdings}
-        onHoldingsRefreshed={setHoldings}
+        onHoldingsRefreshed={(updated) => {
+          mutateActive((p) => ({ ...p, holdings: updated }), 'Refresh NAVs');
+        }}
       />
 
       <ReinvestModal
@@ -1258,6 +1338,19 @@ export default function App() {
 
       <OnboardingIntentPicker open={intentPickerOpen} onPick={handlePickIntent} />
 
+      <PortfolioHistoryModal
+        isOpen={isHistoryOpen}
+        history={history}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onClear={() => {
+          const storage = windowLocalStorageAdapter();
+          if (storage) clearHistory(storage);
+          setHistory(EMPTY_HISTORY);
+        }}
+        onClose={() => setIsHistoryOpen(false)}
+      />
+
       <OnboardingTour
         isOpen={isTourOpen}
         onClose={handleCloseTour}
@@ -1273,8 +1366,7 @@ export default function App() {
         onUpdateHolding={handleUpdateHolding}
         onDeleteHolding={handleDeleteHolding}
         onReplaceHoldings={(nextHoldings) => {
-          setHoldings(nextHoldings);
-          setCurrentProfileId('custom');
+          mutateActive((p) => ({ ...p, holdings: nextHoldings, profileId: 'custom' }), 'Chat update');
         }}
         onAppendHoldings={handleImportHoldings}
         onNavigateToTab={setActiveTab}

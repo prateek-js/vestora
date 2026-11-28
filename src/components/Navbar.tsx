@@ -11,10 +11,13 @@ import {
   FileSpreadsheet,
   FileText,
   HelpCircle,
+  History,
   Plus,
+  Redo2,
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
+  Undo2,
   Upload,
 } from 'lucide-react';
 
@@ -48,6 +51,12 @@ interface NavbarProps {
   workspaceActive: 'sample' | 'personal';
   hasPersonalPortfolio: boolean;
   onSwitchWorkspace: (target: 'sample' | 'personal') => void;
+  /** Recovery history (Task 12). */
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+  onOpenHistory: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -71,6 +80,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   workspaceActive,
   hasPersonalPortfolio,
   onSwitchWorkspace,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  onOpenHistory,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -194,6 +208,39 @@ export const Navbar: React.FC<NavbarProps> = ({
               hasPersonal={hasPersonalPortfolio}
               onSwitch={onSwitchWorkspace}
             />
+
+            {/* Recovery history (Task 12): undo / redo / list */}
+            <div className="flex items-center gap-0.5" role="group" aria-label="Undo and redo">
+              <button
+                type="button"
+                onClick={onUndo}
+                disabled={!canUndo}
+                aria-label="Undo last change"
+                title="Undo last change"
+                className="p-2 text-ink/70 hover:text-ink disabled:opacity-35 disabled:cursor-not-allowed rounded-lg hover:bg-ink/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <Undo2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onRedo}
+                disabled={!canRedo}
+                aria-label="Redo change"
+                title="Redo change"
+                className="p-2 text-ink/70 hover:text-ink disabled:opacity-35 disabled:cursor-not-allowed rounded-lg hover:bg-ink/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <Redo2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onOpenHistory}
+                aria-label="Recent changes"
+                title="Recent changes (undo/redo history)"
+                className="p-2 text-ink/70 hover:text-ink rounded-lg hover:bg-ink/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <History className="w-4 h-4" />
+              </button>
+            </div>
 
             {/* Prominent Direct-to-Maker trigger */}
             <MakerTriggerButton onClick={onOpenContact} variant="app" />
