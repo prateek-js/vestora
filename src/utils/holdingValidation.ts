@@ -64,7 +64,16 @@ export function validateHolding(h: unknown): HoldingValidation {
   else if (rec.currentValue < 0) errors.push('currentValue>=0');
   if (!isFiniteNumber(rec.unrealizedGain)) errors.push('unrealizedGain');
   if (!isFiniteNumber(rec.unrealizedGainPct)) errors.push('unrealizedGainPct');
-  if (typeof rec.purchaseDate !== 'string' || !ISO_DATE.test(rec.purchaseDate)) errors.push('purchaseDate');
+  // An explicitly UNKNOWN purchase date (meta flag) is legitimate data, not
+  // a broken record — Task 17. Everything else must be an ISO date.
+  const unknownDateDeclared =
+    typeof (rec.meta as Record<string, unknown> | undefined)?.purchaseDateQuality === 'string' &&
+    (rec.meta as { purchaseDateQuality?: string }).purchaseDateQuality === 'unknown';
+  if (unknownDateDeclared) {
+    if (typeof rec.purchaseDate !== 'string') errors.push('purchaseDate');
+  } else if (typeof rec.purchaseDate !== 'string' || !ISO_DATE.test(rec.purchaseDate)) {
+    errors.push('purchaseDate');
+  }
   if (!isOptionalIsoDate(rec.maturityDate)) errors.push('maturityDate');
   if (!isOptionalFiniteNumber(rec.interestRatePct)) errors.push('interestRatePct');
   if (!isOptionalFiniteNumber(rec.units)) errors.push('units');

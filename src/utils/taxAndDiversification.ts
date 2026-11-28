@@ -341,6 +341,12 @@ export function getHolding30DayGainPct(holding: Holding): number | undefined {
   if (typeof holding.gain30dPct === 'number' && !Number.isNaN(holding.gain30dPct)) {
     return holding.gain30dPct;
   }
+  // Task 17: an explicitly unknown or estimated purchase date must not
+  // produce a definitive holding-period claim.
+  const dateQuality = holding.meta?.purchaseDateQuality;
+  if (dateQuality === 'unknown' || dateQuality === 'estimated') {
+    return undefined;
+  }
   if (holding.purchaseDate) {
     const purchasedMs = Date.parse(holding.purchaseDate);
     if (!Number.isNaN(purchasedMs)) {

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AssetCategory, Holding, TaxTag } from '../types/wealth';
 import { daysBetween, todayIso } from '../utils/maturity';
+import { holdingFromForm } from '../utils/holdingFormSchema';
 import { HelpPopover } from './HelpPopover';
 import { FundSchemeCombobox } from './FundSchemeCombobox';
 import { DraftRecoveryBanner } from './DraftRecoveryBanner';
@@ -55,6 +56,8 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
   const [pendingDraft, setPendingDraft] = useState<DraftRecord | null>(null);
   const [draftCleared, setDraftCleared] = useState(false);
   const [resumeDraft, setResumeDraft] = useState<DraftRecord | null>(null);
+  // Task 17: explicit unknown purchase date.
+  const [purchaseDateUnknown, setPurchaseDateUnknown] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -83,6 +86,7 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
         source.interestRatePct !== undefined ? String(source.interestRatePct) : ''
       );
       setPurchaseDate(source.purchaseDate || todayIso());
+      setPurchaseDateUnknown(!source.purchaseDate);
       setMaturityDate(source.maturityDate ?? '');
       setTaxTag(source.taxTag);
       setNotes(source.notes ?? '');
@@ -100,6 +104,7 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
       setCurrentValue('');
       setInterestRatePct('');
       setPurchaseDate(todayIso());
+      setPurchaseDateUnknown(false);
       setMaturityDate('');
       setTaxTag('LTCG_EQUITY');
       setNotes('');
@@ -140,71 +145,66 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
-      setError('Please provide a name for the investment.');
-      return;
-    }
-    const inv = parseFloat(investedAmount);
-    const currVal = parseFloat(currentValue);
-
-    if (isNaN(inv) || inv <= 0) {
-      setError('Please enter a valid invested amount.');
-      return;
-    }
-    if (isNaN(currVal) || currVal < 0) {
-      setError('Please enter a valid current valuation.');
-      return;
-    }
-
-    const parsedRate = interestRatePct.trim() ? parseFloat(interestRatePct) : undefined;
-    if (parsedRate !== undefined && isNaN(parsedRate)) {
-      setError('Please enter a valid annual rate %.');
-      return;
-    }
-
-    const unGain = Number((currVal - inv).toFixed(2));
-    const unGainPct = inv > 0 ? Number(((unGain / inv) * 100).toFixed(2)) : 0;
-
-    let daysToMaturity: number | undefined = undefined;
-    let isMatured = false;
-
-    if (maturityDate) {
-      daysToMaturity = daysBetween(todayIso(), maturityDate);
-      if (daysToMaturity <= 0) {
-        isMatured = true;
+    try {
+      const inv = parseFloat(investedAmount);
+      const currVal = parseFloat(currentValue);
+      if (isNaN(inv) || inv <= 0) {
+        setError('Please enter a valid invested amount.');
+        return;
       }
-    }
+      if (isNaN(currVal) || currVal < 0) {
+        setError('Please enter a valid current valuation.');
+        return;
+      }
+      const parsedRate = interestRatePct.trim() ? parseFloat(interestRatePct) : undefined;
+      if (parsedRate !== undefined && isNaN(parsedRate)) {
+        setError('Please enter a valid annual rate %.');
+        return;
+      }
 
-    const nextHolding: Holding = {
-      ...(editingHolding ?? {}),
-      id: editingHolding ? editingHolding.id : `h-custom-${Date.now()}`,
-      name: name.trim(),
-      category,
-      institution: institution.trim() || 'Direct Account',
-      accountNumberMask: accountNumberMask.trim() || undefined,
-      schemeCode: mappedScheme?.schemeCode,
-      investedAmount: inv,
-      currentValue: currVal,
-      currency: 'INR',
-      interestRatePct: parsedRate,
-      purchaseDate: purchaseDate || todayIso(),
-      maturityDate: maturityDate || undefined,
-      daysToMaturity,
-      isMatured,
-      unrealizedGain: unGain,
-      unrealizedGainPct: unGainPct,
-      taxTag,
-      notes: notes.trim() || undefined,
-    };
+      const unGain = Number((currVal - inv).toFixed(2));
+      const unGainPct = inv > 0 ? Number(((unGain / inv) * 100).toFixed(2)) : 0;
 
-    if (editingHolding && onUpdateHolding) {
-      onUpdateHolding(nextHolding);
-    } else {
-      onAddHolding(nextHolding);
+      let daysToMaturity: number | undefined = undefined;
+      let isMatured = false;
+      if (maturityDate) {
+        daysToMaturity = daysBetween(todayIso(), maturityDate);
+        if (daysToMaturity <= 0) {
+          isMatured = true;
+        }
+      }
+
+      // Task 17: shared schema builds the holding. An explicit unknown
+      // purchase date stays empty and is flagged — never substituted.
+      const nextHolding = holdingFromForm(
+        {
+          name,
+          category,
+          institution,
+          accountNumberMask: accountNumberMask.trim() || undefined,
+          schemeCode: mappedScheme?.schemeCode,
+          investedAmount: inv,
+          currentValue: currVal,
+          interestRatePct: parsedRate,
+          purchaseDate: purchaseDate,
+          maturityDate: maturityDate || undefined,
+          taxTag,
+          notes: notes.trim() || undefined,
+        },
+        editingHolding ?? undefined
+      );
+
+      if (editingHolding && onUpdateHolding) {
+        onUpdateHolding(nextHolding);
+      } else {
+        onAddHolding(nextHolding);
+      }
+      // Task 16: a committed entry clears its draft.
+      if (draftStorage) discardDraft(draftStorage, 'draft-add-holding');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save this holding.');
     }
-    // Task 16: a committed entry clears its draft.
-    if (draftStorage) discardDraft(draftStorage, 'draft-add-holding');
-    onClose();
   };
 
   return (
@@ -399,10 +399,24 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
               <label className="block text-ink/70 mb-1 font-medium">Purchase Date</label>
               <input
                 type="date"
-                value={purchaseDate}
+                value={purchaseDateUnknown ? '' : purchaseDate}
+                disabled={purchaseDateUnknown}
                 onChange={(e) => setPurchaseDate(e.target.value)}
-                className="w-full bg-mist border border-slate-700 rounded-lg px-3 py-2 text-ink focus:outline-none focus:border-emerald-500"
+                className="w-full bg-mist border border-slate-700 rounded-lg px-3 py-2 text-ink focus:outline-none focus:border-emerald-500 disabled:opacity-50"
               />
+              <label className="mt-1.5 flex items-center gap-2 text-2xs text-ink/70 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={purchaseDateUnknown}
+                  onChange={(e) => {
+                    setPurchaseDateUnknown(e.target.checked);
+                    if (!e.target.checked) setPurchaseDate(todayIso());
+                    else setPurchaseDate('');
+                  }}
+                  className="accent-emerald-700"
+                />
+                <span>I don&apos;t remember the purchase date</span>
+              </label>
             </div>
 
             {/* Maturity Date */}
