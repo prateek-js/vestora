@@ -1,8 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AssetCategory, Holding, TaxTag } from '../types/wealth';
 import { daysBetween, todayIso } from '../utils/maturity';
 import { HelpPopover } from './HelpPopover';
 import { FundSchemeCombobox } from './FundSchemeCombobox';
+import { DraftRecoveryBanner } from './DraftRecoveryBanner';
+import {
+  discardDraft,
+  draftConflict,
+  loadDrafts,
+  saveDraft,
+  type DraftFlow,
+  type DraftRecord,
+} from '../utils/portfolioDrafts';
 import { X, Plus, Pencil, AlertCircle } from 'lucide-react';
 
 interface AddHoldingModalProps {
@@ -12,6 +21,8 @@ interface AddHoldingModalProps {
   draftHolding?: Holding | null;
   onAddHolding: (holding: Holding) => void;
   onUpdateHolding?: (holding: Holding) => void;
+  /** Current ledger for draft-conflict detection (Task 16). */
+  holdings?: Holding[];
 }
 
 export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
@@ -21,6 +32,7 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
   draftHolding = null,
   onAddHolding,
   onUpdateHolding,
+  holdings = [],
 }) => {
   const isEditMode = Boolean(editingHolding);
 
@@ -38,10 +50,27 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
   const [error, setError] = useState('');
   // Task 15: mapped AMFI scheme (code + official name) via autocomplete.
   const [mappedScheme, setMappedScheme] = useState<{ schemeCode: number; schemeName: string } | null>(null);
+  // Task 16: local draft recovery for unfinished entries.
+  const draftStorage = typeof window !== 'undefined' ? window.localStorage : null;
+  const [pendingDraft, setPendingDraft] = useState<DraftRecord | null>(null);
+  const [draftCleared, setDraftCleared] = useState(false);
+  const [resumeDraft, setResumeDraft] = useState<DraftRecord | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setError('');
+    // Task 16: check for a resumable draft before clobbering with defaults.
+    const flow: DraftFlow = editingHolding ? 'holding-edit' : 'holding-add';
+    setDraftCleared(false);
+    setResumeDraft(null);
+    if (draftStorage) {
+      const saved = loadDrafts(draftStorage, 'personal', new Date()).find(
+        (d) => d.flow === flow && (flow === 'holding-add' || d.holdingId === editingHolding?.id)
+      );
+      if (saved && !draftHolding) {
+        setResumeDraft(saved);
+      }
+    }
     const source = editingHolding ?? draftHolding;
     if (source) {
       setName(source.name);
@@ -77,6 +106,35 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
       setMappedScheme(null);
     }
   }, [isOpen, editingHolding, draftHolding]);
+
+  // Task 16: debounce-save the form as a local draft while typing (500ms).
+  const draftDebounceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isOpen || resumeDraft || editingHolding) return;
+    const hasContent = name.trim() !== '' || investedAmount !== '' || currentValue !== '' || notes.trim() !== '';
+    if (!hasContent) return;
+    if (draftDebounceRef.current) window.clearTimeout(draftDebounceRef.current);
+    draftDebounceRef.current = window.setTimeout(() => {
+      if (!draftStorage || draftCleared) return;
+      saveDraft(
+        draftStorage,
+        {
+          version: 1,
+          id: `draft-add-holding`,
+          workspace: 'personal',
+          flow: 'holding-add',
+          updatedAt: new Date().toISOString(),
+          expiresAt: '',
+          baselineFingerprint: '',
+          payload: { name, institution, investedAmount, currentValue, interestRatePct, purchaseDate, maturityDate, notes },
+        },
+        new Date()
+      );
+    }, 500);
+    return () => {
+      if (draftDebounceRef.current) window.clearTimeout(draftDebounceRef.current);
+    };
+  }, [isOpen, resumeDraft, editingHolding, name, institution, investedAmount, currentValue, interestRatePct, purchaseDate, maturityDate, notes, draftStorage, draftCleared]);
 
   if (!isOpen) return null;
 
@@ -144,6 +202,8 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
     } else {
       onAddHolding(nextHolding);
     }
+    // Task 16: a committed entry clears its draft.
+    if (draftStorage) discardDraft(draftStorage, 'draft-add-holding');
     onClose();
   };
 
@@ -168,6 +228,41 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {resumeDraft && (
+          <div className="mt-4">
+            <DraftRecoveryBanner
+              draft={resumeDraft}
+              conflict={draftConflict(resumeDraft, {
+                profileId: 'custom',
+                holdings,
+                prepayments: [],
+              })}
+              onResume={() => {
+                const payload = resumeDraft.payload as Record<string, unknown>;
+                if (typeof payload.name === 'string') setName(payload.name);
+                if (typeof payload.institution === 'string') setInstitution(payload.institution);
+                if (typeof payload.investedAmount === 'string') setInvestedAmount(payload.investedAmount);
+                if (typeof payload.currentValue === 'string') setCurrentValue(payload.currentValue);
+                if (typeof payload.notes === 'string') setNotes(payload.notes);
+                if (typeof payload.maturityDate === 'string') setMaturityDate(payload.maturityDate);
+                if (typeof payload.interestRatePct === 'string') setInterestRatePct(payload.interestRatePct);
+                if (typeof payload.purchaseDate === 'string') setPurchaseDate(payload.purchaseDate);
+                setResumeDraft(null);
+                setDraftCleared(false);
+              }}
+              onDiscard={() => {
+                if (draftStorage) discardDraft(draftStorage, resumeDraft.id);
+                setResumeDraft(null);
+                setDraftCleared(true);
+              }}
+            />
+          </div>
+        )}
+
+        {draftCleared && (
+          <p className="mt-3 text-2xs text-ink/60">Draft discarded.</p>
+        )}
 
         {error && (
           <div className="mt-4 p-3 bg-rose-500/10 border border-rose-500/40 rounded-lg text-rose-700 text-xs flex items-center gap-2">

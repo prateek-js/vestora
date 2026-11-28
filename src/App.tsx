@@ -1190,6 +1190,7 @@ export default function App() {
         draftHolding={draftHolding}
         onAddHolding={handleAddHolding}
         onUpdateHolding={handleUpdateHolding}
+        holdings={holdings}
       />
 
       <UploadStatementModal
