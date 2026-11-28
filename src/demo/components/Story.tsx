@@ -161,7 +161,7 @@ export function Story({ portfolio, savedAvailable, onUseSaved, onUseSample, hasP
 
         {beat === 0 && (
           <>
-            <h1 ref={headingRef} tabIndex={-1} className="text-4xl font-bold md:text-6xl">
+            <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold md:text-4xl">
               You own {portfolio.holdings.length} investments. Nobody has looked at them together.
             </h1>
             <p className="mt-5 max-w-[46ch] text-lg">
@@ -172,7 +172,7 @@ export function Story({ portfolio, savedAvailable, onUseSaved, onUseSample, hasP
 
         {beat === 1 && (
           <>
-            <h1 ref={headingRef} tabIndex={-1} className="text-4xl font-bold md:text-6xl">
+            <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold md:text-4xl">
               Everyone you ask pulls a different way.
             </h1>
             <ul className="m-0 mt-6 grid max-w-[52ch] list-none gap-3 p-0">
@@ -191,7 +191,7 @@ export function Story({ portfolio, savedAvailable, onUseSaved, onUseSample, hasP
 
         {beat === 2 && (
           <>
-            <h1 ref={headingRef} tabIndex={-1} className="text-4xl font-bold md:text-6xl">
+            <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold md:text-4xl">
               Balance looks like this.
             </h1>
             <p className="mt-5 max-w-[46ch] text-lg">
@@ -207,7 +207,7 @@ export function Story({ portfolio, savedAvailable, onUseSaved, onUseSample, hasP
 
         {beat === 3 && (
           <>
-            <h1 ref={headingRef} tabIndex={-1} className="text-4xl font-bold md:text-6xl">
+            <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold md:text-4xl">
               {portfolio.source === 'sample' ? 'Try it on a sample portfolio.' : 'Try it on your portfolio.'}
             </h1>
             <p className="mt-5 max-w-[46ch] text-lg">

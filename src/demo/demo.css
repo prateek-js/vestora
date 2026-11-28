@@ -32,7 +32,8 @@
     background-color: var(--color-mist);
     color: var(--color-ink);
     font-family: var(--font-body);
-    font-size: 1rem;
+    /* One step below the default 16px: the demo reads large on desktop. */
+    font-size: 0.9375rem;
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
   }

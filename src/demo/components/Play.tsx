@@ -61,7 +61,7 @@ export function Play({ portfolio, journey, split, set, onNext, onEditConditions 
 
   return (
     <div className="py-4 pb-14 md:py-8 lg:pb-8">
-      <h1 tabIndex={-1} className="text-4xl font-bold outline-none md:text-5xl">Try a rebalance.</h1>
+      <h1 tabIndex={-1} className="text-2xl font-bold outline-none md:text-3xl">Try a rebalance.</h1>
       <p className="mt-4 max-w-[52ch] text-lg">
         Pick something to move, then decide where it goes. Everything on the right updates as you go, and nothing is
         saved.

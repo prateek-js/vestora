@@ -77,7 +77,7 @@ export function SeeIt({ portfolio, benchmarks, benchmarkStatus, journey, set, on
     <div className="grid gap-12 py-4 md:py-8">
       <section className="grid items-start gap-8 md:grid-cols-[1fr_1fr] md:gap-12">
         <div>
-          <h1 tabIndex={-1} className="text-4xl font-bold outline-none md:text-5xl">
+          <h1 tabIndex={-1} className="text-2xl font-bold outline-none md:text-3xl">
             Here is where your <span className="num whitespace-nowrap">{money(total)}</span> stands.
           </h1>
           <p className="mt-4 max-w-[46ch] text-lg">
@@ -126,7 +126,7 @@ export function SeeIt({ portfolio, benchmarks, benchmarkStatus, journey, set, on
 
       <section aria-labelledby="bench-title">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="bench-title" className="text-2xl font-bold md:text-3xl">
+          <h2 id="bench-title" className="text-xl font-bold md:text-2xl">
             How each investment is doing
           </h2>
           <span className="text-sm text-ink/80" role="status">
@@ -142,7 +142,7 @@ export function SeeIt({ portfolio, benchmarks, benchmarkStatus, journey, set, on
       </section>
 
       <section aria-labelledby="world-title">
-        <h2 id="world-title" className="text-2xl font-bold md:text-3xl">
+        <h2 id="world-title" className="text-xl font-bold md:text-2xl">
           What the world could do to it
         </h2>
         <p className="mt-2 max-w-[60ch] text-ink/80">

@@ -129,7 +129,7 @@ export function Editor({
       <h1 tabIndex={-1} className="text-4xl font-bold outline-none md:text-5xl">
         Your investments
       </h1>
-      <p className="mt-3 max-w-prose text-lg">
+      <p className="mt-3 max-w-prose text-base">
         List what you own, or load a file. Nothing leaves this screen.
       </p>
 
@@ -180,7 +180,7 @@ export function Editor({
 
       <section aria-labelledby={`${uid}-list`} className="mt-8">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id={`${uid}-list`} ref={listHeadingRef} tabIndex={-1} className="m-0 text-2xl font-bold outline-none">
+          <h2 id={`${uid}-list`} ref={listHeadingRef} tabIndex={-1} className="m-0 text-xl font-bold outline-none">
             What you have
           </h2>
           {holdings.length > 0 && (

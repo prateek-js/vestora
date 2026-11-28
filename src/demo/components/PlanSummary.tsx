@@ -29,7 +29,7 @@ export function PlanSummary({ portfolio, journey, split, onBack, onEditCondition
   if (!source || total <= 0) {
     return (
       <div className="py-4 md:py-8">
-        <h1 tabIndex={-1} className="text-4xl font-bold outline-none md:text-5xl">Your plan is empty.</h1>
+        <h1 tabIndex={-1} className="text-2xl font-bold outline-none md:text-3xl">Your plan is empty.</h1>
         <p className="mt-4 max-w-[46ch] text-lg">
           You have not placed any money yet. Go back, choose where it should go, and the plan will appear here.
         </p>
@@ -50,7 +50,7 @@ export function PlanSummary({ portfolio, journey, split, onBack, onEditCondition
 
   return (
     <div className="py-4 md:py-8">
-      <h1 tabIndex={-1} className="text-4xl font-bold outline-none md:text-5xl">Your rebalance plan.</h1>
+      <h1 tabIndex={-1} className="text-2xl font-bold outline-none md:text-3xl">Your rebalance plan.</h1>
       <p className="mt-4 max-w-[52ch] text-lg">
         Move <span className="num font-semibold">{money(total)}</span> out of {source.name}. Here is what to do with it,
         and what changes.
