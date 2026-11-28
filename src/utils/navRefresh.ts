@@ -107,6 +107,10 @@ export async function refreshMutualFundNavs(holdings: Holding[]): Promise<NavRef
     const newValue = units * quote.nav;
     const oldNav = current.navOrPrice ?? null;
 
+    const [dd, mm, yy] = quote.navDate.split('-');
+    const navAsOfIso = yy && mm && dd ? `${yy}-${mm}-${dd}` : undefined;
+    const firstRefreshAdoptedUnits = !(current.units && current.units > 0);
+
     updatedHoldings[idx] = {
       ...current,
       units,
@@ -114,6 +118,17 @@ export async function refreshMutualFundNavs(holdings: Holding[]): Promise<NavRef
       navOrPrice: quote.nav,
       unrealizedGain: newValue - invested,
       unrealizedGainPct: invested > 0 ? ((newValue - invested) / invested) * 100 : 0,
+      // Task 10 provenance: publication date (asOf) is separate from the
+      // refresh moment (updatedAt); adopted units are marked inferred.
+      meta: {
+        ...current.meta,
+        unitsKind: firstRefreshAdoptedUnits ? 'inferred' : (current.meta?.unitsKind ?? 'reported'),
+        valuation: {
+          source: 'nav',
+          asOf: navAsOfIso,
+          updatedAt: new Date().toISOString(),
+        },
+      },
     };
 
     updated.push({ id: current.id, name: current.name, oldNav, nav: quote.nav, navDate: quote.navDate });

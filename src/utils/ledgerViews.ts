@@ -72,7 +72,23 @@ export function withCurrentValue(h: Holding, value: number): Holding {
   }
   const gain = Number((value - h.investedAmount).toFixed(2));
   const gainPct = h.investedAmount > 0 ? Number(((gain / h.investedAmount) * 100).toFixed(2)) : 0;
-  return { ...h, currentValue: value, unrealizedGain: gain, unrealizedGainPct: gainPct };
+  return {
+    ...h,
+    currentValue: value,
+    unrealizedGain: gain,
+    unrealizedGainPct: gainPct,
+    // Task 10: a manual edit is the value's provenance. No as-of date is
+    // invented — only the moment of the update is recorded.
+    meta: {
+      ...h.meta,
+      valuation: {
+        ...(h.meta?.valuation ?? {}),
+        source: 'manual',
+        asOf: undefined,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+  };
 }
 
 /** Trims and validates a view name; null when unusable. */

@@ -35,6 +35,8 @@ import {
 } from '../utils/portfolioMetrics';
 import { generatePortfolioPdfReport } from '../utils/pdfReport';
 import { loadViews, saveView, deleteView, sortHoldings, withCurrentValue } from '../utils/ledgerViews';
+import { PortfolioHealthPanel } from './PortfolioHealthPanel';
+import { todayIso } from '../utils/maturity';
 import type { LedgerSort, LedgerView } from '../types/ledger';
 import { LedgerToolbar } from './LedgerToolbar';
 import { QuickValuationEditor } from './QuickValuationEditor';
@@ -1630,6 +1632,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 Add or upload holdings to generate automated tax, maturity, and concentration insights.
               </div>
             ) : (
+              <>
+              <div className="mb-4">
+                <PortfolioHealthPanel
+                  holdings={holdings}
+                  today={todayIso()}
+                  onFixHolding={() => setWorkspaceView('ledger')}
+                />
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {automatedInsights.map((insight) => (
                   <button
@@ -1674,6 +1684,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   </button>
                 ))}
               </div>
+              </>
             )}
           </div>
         )}

@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { AssetCategory, CurrencyCode, Holding, TaxTag } from '../types/wealth';
+import { AssetCategory, CurrencyCode, Holding, HoldingMeta, TaxTag } from '../types/wealth';
 import { todayIso, isoFromToday, withDerivedMaturity } from './maturity';
 import { RENORM_RATE } from './portfolioStorage';
 
@@ -331,6 +331,12 @@ function parsePortfolioSheet(
     schemeCode: findCol(headers, ['amfischemecode', 'schemecode', 'amficode']),
     taxTag: findCol(headers, ['taxtag', 'tax', 'taxclassification']),
     notes: findCol(headers, ['notes', 'remarks', 'comment']),
+    // Task 10 provenance columns (optional; absent in older exports)
+    valueSource: findCol(headers, ['valuesource']),
+    valueAsOf: findCol(headers, ['valueasof']),
+    unitsKind: findCol(headers, ['unitskind']),
+    costBasis: findCol(headers, ['costbasis']),
+    purchaseDateQuality: findCol(headers, ['purchasedatequality']),
   };
 
   if (col.name === -1 && col.value === -1 && col.invested === -1) return [];
@@ -375,6 +381,42 @@ function parsePortfolioSheet(
     const unrealizedGain = currentValue - investedAmount;
     const unrealizedGainPct = investedAmount > 0 ? (unrealizedGain / investedAmount) * 100 : 0;
 
+    // Task 10 provenance: parse optional metadata columns; mark parser
+    // fallbacks honestly. A substituted purchase date is 'estimated', a
+    // missing invested amount (derived from value) is 'estimated' cost basis.
+    const purchaseDateMissing = !(col.purchaseDate >= 0 && parseFlexibleDate(row[col.purchaseDate]));
+    const investedDerived = invParsed === null;
+    const rawValueSource = col.valueSource >= 0 ? row[col.valueSource]?.trim().toLowerCase() : undefined;
+    const rawValueAsOf = col.valueAsOf >= 0 ? parseFlexibleDate(row[col.valueAsOf]) : null;
+    const rawUnitsKind = col.unitsKind >= 0 ? row[col.unitsKind]?.trim().toLowerCase() : undefined;
+    const rawCostBasis = col.costBasis >= 0 ? row[col.costBasis]?.trim().toLowerCase() : undefined;
+    const rawPurchaseQuality = col.purchaseDateQuality >= 0 ? row[col.purchaseDateQuality]?.trim().toLowerCase() : undefined;
+
+    const meta: HoldingMeta = {
+      origin: 'import',
+      costBasis:
+        rawCostBasis === 'reported' || rawCostBasis === 'estimated' || rawCostBasis === 'unknown'
+          ? rawCostBasis
+          : investedDerived
+            ? 'estimated'
+            : undefined,
+      purchaseDateQuality:
+        rawPurchaseQuality === 'reported' || rawPurchaseQuality === 'estimated' || rawPurchaseQuality === 'unknown'
+          ? rawPurchaseQuality
+          : purchaseDateMissing
+            ? 'estimated'
+            : undefined,
+      unitsKind: rawUnitsKind === 'inferred' || rawUnitsKind === 'reported' ? rawUnitsKind : undefined,
+      valuation:
+        rawValueSource === 'nav' || rawValueSource === 'manual' || rawValueSource === 'import' || rawValueSource === 'simulation'
+          ? {
+              source: rawValueSource,
+              asOf: rawValueAsOf ?? undefined,
+              updatedAt: undefined,
+            }
+          : { source: 'import' },
+    };
+
     const holding: Holding = {
       id: `h-xl-${id4()}-${Date.now()}`,
       name: rawName,
@@ -398,6 +440,7 @@ function parsePortfolioSheet(
       gain30dPct: gain30d ?? undefined, // a percentage is denomination-free
       taxTag,
       notes: col.notes >= 0 && row[col.notes] ? row[col.notes].trim() : `Imported from spreadsheet on ${todayIso()}`,
+      meta,
     };
 
     return [holding];
@@ -768,6 +811,11 @@ const EXPORT_HEADERS = [
   'AMFI Scheme Code',
   'Tax Tag',
   'Notes',
+  'Value Source',
+  'Value As Of',
+  'Units Kind',
+  'Cost Basis',
+  'Purchase Date Quality',
 ];
 
 function holdingToExportRow(h: Holding): (string | number)[] {
@@ -788,6 +836,11 @@ function holdingToExportRow(h: Holding): (string | number)[] {
     h.schemeCode ?? '',
     h.taxTag,
     h.notes ?? '',
+    h.meta?.valuation?.source ?? '',
+    h.meta?.valuation?.asOf ?? '',
+    h.meta?.unitsKind ?? '',
+    h.meta?.costBasis ?? '',
+    h.meta?.purchaseDateQuality ?? '',
   ];
 }
 

@@ -43,6 +43,31 @@ export interface Holding {
   gain30dPct?: number;
   taxTag: TaxTag;
   notes?: string;
+  /**
+   * Optional provenance metadata (Task 10). Missing meta means "unknown",
+   * never "verified" — legacy holdings load without it and health checks
+   * surface that honestly.
+   */
+  meta?: HoldingMeta;
+}
+
+export interface HoldingMeta {
+  /** Where the record came from. */
+  origin?: 'manual' | 'import' | 'demo' | 'recorded';
+  /** Cost-basis quality: 'reported' = visitor-entered, 'estimated' = parser fallback, 'unknown' = no data. */
+  costBasis?: 'reported' | 'estimated' | 'unknown';
+  /** Purchase-date quality; 'unknown' covers an explicitly unknown date. */
+  purchaseDateQuality?: 'reported' | 'estimated' | 'unknown';
+  /** Whether units were reported by the visitor/import or inferred (e.g. adopted on first NAV refresh). */
+  unitsKind?: 'reported' | 'inferred';
+  /** Current-value provenance and freshness. */
+  valuation?: {
+    source: 'manual' | 'import' | 'nav' | 'simulation';
+    /** Date the value refers to (e.g. NAV publication date) — YYYY-MM-DD when known. */
+    asOf?: string;
+    /** When this value was last written locally — ISO timestamp. */
+    updatedAt?: string;
+  };
 }
 
 export interface ReinvestmentSolution {
