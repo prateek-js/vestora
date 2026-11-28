@@ -23,6 +23,7 @@ import { chapterForTab } from './chatActions';
 import { exportPortfolio, type ExportFormat } from './exports';
 import { DEMO_PROFILES } from '../data/mockData';
 import { sampleHoldingsFor } from '../utils/portfolioStorage';
+import { stageHandoff } from '../utils/portfolioHandoff';
 import { useSplit } from './useSplit';
 import {
   ContactMakerModal,
@@ -233,6 +234,32 @@ export default function DemoApp() {
     }
   };
 
+  /**
+   * Demo-to-app handoff (Task 4): stage the visitor's personal demo holdings
+   * in sessionStorage and navigate to the full app, which previews and
+   * confirms. A failed stage stays in the demo and offers the file export.
+   * Only the demo's personal ledger can be staged — sample and saved data are
+   * never promoted to the app's personal slot.
+   */
+  const handleContinueInApp = () => {
+    if (!personal || personal.holdings.length === 0) return;
+    let storage: Storage | null = null;
+    try {
+      storage = window.sessionStorage;
+    } catch {
+      storage = null;
+    }
+    const ok =
+      storage &&
+      stageHandoff(storage, personal.holdings, new Date()).ok;
+    if (!ok) {
+      // Staging unavailable: fall back to the file-export bridge.
+      runDemoExport('json', personal.holdings);
+      return;
+    }
+    window.location.assign('/#handoff=staged');
+  };
+
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-10 border-b border-ink/10 bg-mist">
@@ -264,6 +291,7 @@ export default function DemoApp() {
           <PersonalBanner
             holdings={personal.holdings}
             onEdit={state.chapter === 'mine' ? undefined : () => go('mine')}
+            onContinueInApp={handleContinueInApp}
           />
         )}
         {state.chapter === 'story' && (

@@ -50,6 +50,8 @@ import {
   setChecklistDismissed,
 } from './utils/onboardingState';
 import type { StorageAdapter } from './utils/storageAdapter';
+import { consumeHandoff, discardHandoff, readHandoff, type HandoffRecord } from './utils/portfolioHandoff';
+import { PortfolioHandoffModal } from './components/PortfolioHandoffModal';
 import { PortfolioChatDrawer } from './components/PortfolioChatDrawer';
 import { ContactMakerModal, type ContactTopicId } from './components/ContactMaker';
 import { syncDocumentSeo } from './utils/seo';
@@ -60,6 +62,15 @@ import { RotateCcw, Download, Upload, ShieldCheck, FileSpreadsheet, FileText, Ch
 function windowLocalStorage(): StorageAdapter | null {
   try {
     return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Session storage as a StorageAdapter; null when unavailable. */
+function windowSessionStorage(): StorageAdapter | null {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage : null;
   } catch {
     return null;
   }
@@ -134,6 +145,12 @@ export default function App() {
     return storage ? loadOnboarding(storage) : { version: 1, intent: null, dismissed: false, milestones: {} };
   });
   const [intentPickerOpen, setIntentPickerOpen] = useState(false);
+  // Demo-to-app handoff (Task 4): staged by the demo in sessionStorage; read
+  // on boot (and after refresh at the confirmation) before ordinary flow.
+  const [handoffRecord, setHandoffRecord] = useState<HandoffRecord | null>(() => {
+    const storage = windowSessionStorage();
+    return storage ? readHandoff(storage, new Date()) : null;
+  });
   const [isContactOpen, setIsContactOpen] = useState(false);
   const [contactTopic, setContactTopic] = useState<ContactTopicId>('question');
 
@@ -550,6 +567,39 @@ export default function App() {
   const handleDismissChecklist = () => updateOnboarding(setChecklistDismissed(onboarding, true));
   const handleReopenChecklist = () => updateOnboarding(setChecklistDismissed(onboarding, false));
 
+  // ---- Demo handoff commit (Task 4) ----
+  const commitHandoff = (incomingHoldings: Holding[], strategy: 'replace' | 'append') => {
+    const storage = windowSessionStorage();
+    if (!storage) {
+      setHandoffRecord(null);
+      return;
+    }
+    // Consume exactly once — a failed removal refuses the apply (the prompt
+    // stays; refresh re-shows it) so a surviving marker can never double-apply.
+    const consumed = consumeHandoff(storage, new Date());
+    if (!consumed) {
+      setHandoffRecord(null);
+      return;
+    }
+    const merged =
+      strategy === 'append'
+        ? [...incomingHoldings, ...holdings]
+        : incomingHoldings;
+    setHoldings(merged);
+    setPortfolioMode('personal');
+    setCurrentProfileId('custom');
+    setHandoffRecord(null);
+    setActiveTab('overview');
+    trackEvent('handoff_committed', { count: incomingHoldings.length, strategy });
+  };
+
+  const handleCancelHandoff = () => {
+    const storage = windowSessionStorage();
+    if (storage) discardHandoff(storage);
+    setHandoffRecord(null);
+    trackEvent('handoff_cancelled');
+  };
+
   // Export a portable JSON backup of the current ledger (v2: with prepayments)
   const handleExportPortfolio = () => {
     downloadPortfolioExport(buildExport(currentProfileId, holdings, { prepayments }));
@@ -677,6 +727,22 @@ export default function App() {
           />
         )}
       </>
+    );
+  }
+
+  // Demo handoff confirmation: a staged record from the guided tour takes
+  // precedence over ordinary navigation. Refreshing here re-shows the same
+  // prompt (the record is consumed only when the visitor applies).
+  if (handoffRecord) {
+    return (
+      <div className="min-h-screen bg-mist text-ink flex items-center justify-center px-4">
+        <PortfolioHandoffModal
+          record={handoffRecord}
+          existingHoldings={holdings}
+          onApply={commitHandoff}
+          onCancel={handleCancelHandoff}
+        />
+      </div>
     );
   }
 
