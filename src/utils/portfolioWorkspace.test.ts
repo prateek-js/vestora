@@ -10,6 +10,7 @@ import {
   loadPersonalPortfolio,
 } from './portfolioWorkspace.ts';
 import { holding, memoryStorage, portfolio, prepayment, storageAlwaysFailing } from './testFixtures.ts';
+import { withDerivedMaturity } from './maturity.ts';
 
 const V1_KEY = 'vestora.portfolio.v1';
 
@@ -132,7 +133,11 @@ test('saveWorkspace round-trips and quota failure preserves prior serialized dat
   const storage = memoryStorage();
   assert.equal(saveWorkspace(storage, ws).ok, true);
   const loaded = loadWorkspace(storage);
-  assert.deepEqual(loaded, ws);
+  // Final-review fix: load recomputes maturity countdowns, so compare against
+  // the expected derived state (the fixture FD matured relative to today).
+  const expectedHoldings = ws.personal!.holdings.map(withDerivedMaturity);
+  assert.deepEqual(loaded?.personal?.holdings, expectedHoldings);
+  assert.equal(loaded?.active, 'personal');
 
   // Quota failure: the previously-written record must survive untouched.
   const failing = storageAlwaysFailing('quota');

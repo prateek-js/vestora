@@ -7,6 +7,9 @@ import { HelpPopover } from './HelpPopover';
 import { logAnalytics, trackEvent } from '../utils/analytics';
 import { formatCurrency, formatPercent } from '../utils/currency';
 import {
+  safeLocalStorage,
+} from '../utils/safeStorage';
+import {
   computePortfolioAllocation,
   runMacroSimulation,
   computeInputBasedShuffle,

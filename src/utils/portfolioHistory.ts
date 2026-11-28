@@ -37,9 +37,12 @@ function deepCopy<T>(value: T): T {
 }
 
 /**
- * Records the pre-change state before dispatching a command. Oversize
- * snapshots (over HISTORY_MAX_BYTES when serialized) are refused — the
- * caller keeps in-memory recovery only, and must not claim persistence.
+ * Records the pre-change state before dispatching a command. If the full
+ * history would exceed the budget, the OLDEST entries are evicted until the
+ * newest snapshot fits — never a wholesale wipe. If even the newest snapshot
+ * alone exceeds the budget, no entry is recorded (in-memory recovery for the
+ * current action still applies via the caller's state transition) and the
+ * caller must not claim persistence.
  */
 export function recordHistory(
   history: PortfolioHistory,
@@ -54,16 +57,20 @@ export function recordHistory(
     label,
     snapshot,
   };
-  // Budget check: would storing this entry exceed the cap?
-  const probe: PortfolioHistory = {
-    version: 1,
-    past: [entry, ...history.past].slice(0, HISTORY_MAX_ENTRIES),
-    future: [], // a new command clears redo
-  };
-  if (utf8Bytes(JSON.stringify(probe)) > HISTORY_MAX_BYTES) {
+  let past = [entry, ...history.past].slice(0, HISTORY_MAX_ENTRIES);
+  // Evict oldest until the serialized history fits the budget.
+  while (past.length > 0 && utf8Bytes(JSON.stringify({ version: 1, past, future: [] })) > HISTORY_MAX_BYTES) {
+    past = past.slice(0, -1);
+  }
+  if (past.length === 0) {
+    // Even the newest snapshot exceeds the budget alone: record nothing.
     return { version: 1, past: [], future: [] };
   }
-  return probe;
+  return {
+    version: 1,
+    past,
+    future: [], // a new command clears redo
+  };
 }
 
 /** Restores the most recent snapshot; the current state becomes the redo tip. */

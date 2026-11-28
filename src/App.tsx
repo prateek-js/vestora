@@ -734,13 +734,20 @@ export default function App() {
       setHandoffRecord(null);
       return;
     }
-    const merged =
+    // Final-review fix: the handoff ALWAYS targets the PERSONAL slot, never
+    // whichever slot happens to be active (sandbox protection).
+    const existingPersonal = workspace.personal ?? { profileId: 'custom', holdings: [], prepayments: [] };
+    const mergedPersonal =
       strategy === 'append'
-        ? [...incomingHoldings, ...holdings]
-        : incomingHoldings;
+        ? { ...existingPersonal, profileId: 'custom', holdings: [...incomingHoldings, ...existingPersonal.holdings] }
+        : { profileId: 'custom', holdings: incomingHoldings, prepayments: existingPersonal.prepayments };
     recordBeforeMutation('Continue from demo');
-    mutateActive((p) => ({ ...p, holdings: merged, profileId: 'custom' }));
-    setPortfolioMode('personal');
+    setWorkspace((prev) => {
+      const next: WorkspaceState = { ...prev, active: 'personal', personal: mergedPersonal };
+      const ls = windowLocalStorageAdapter();
+      if (ls) saveWorkspace(ls, next);
+      return next;
+    });
     setHandoffRecord(null);
     setActiveTab('overview');
     trackEvent('handoff_committed', { count: incomingHoldings.length, strategy });
@@ -985,7 +992,7 @@ export default function App() {
         onExportCsv={handleExportCsv}
         onExportPdf={handleExportPdf}
         onExportJson={handleExportPortfolio}
-        onTriggerRestore={() => restoreInputRef.current?.click()}
+        onTriggerRestore={() => openImportAssistant('restore', 'toolbar')}
         onStartTour={() => {
           setActiveTab('overview');
           setIsTourOpen(true);

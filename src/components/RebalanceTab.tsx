@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { safeLocalStorage } from '../utils/safeStorage';
 import {
   AssetCategory,
   CurrencyCode,
@@ -531,7 +532,7 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
   const handleSavePlan = () => {
     if (!canExecute || !sourceHolding) return;
     const plan = createPlanFromRebalance(
-      { profileId: '', holdings, prepayments: [] },
+      { profileId: '', holdings, prepayments },
       sourceHolding.id,
       allocatedTotal,
       destinations,
@@ -541,7 +542,8 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
     // Plans live with the saved workspace state; the plan list mirrors them
     // for the panel.
     try {
-      const storage = window.localStorage;
+      const storage = safeLocalStorage();
+      if (!storage) throw new Error('unavailable');
       const existing = JSON.parse(storage.getItem('vestora.plans.v1') ?? '[]');
       if (!Array.isArray(existing)) throw new Error('bad');
       storage.setItem('vestora.plans.v1', JSON.stringify([...existing, plan]));
@@ -552,12 +554,22 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
   };
 
   const handleRecordCompleted = (planId: string, input: { completedDate: string; actualMoveAmount: number; actualDestinations: RebalanceDestination[] }) => {
-    const storage = window.localStorage;
-    const plans: FinancialPlan[] = JSON.parse(storage.getItem('vestora.plans.v1') ?? '[]');
+    const storage = safeLocalStorage();
+    if (!storage) {
+      setPlanFeedback('Could not record — browser storage is unavailable.');
+      return;
+    }
+    let plans: FinancialPlan[];
+    try {
+      const parsed: unknown = JSON.parse(storage.getItem('vestora.plans.v1') ?? '[]');
+      plans = Array.isArray(parsed) ? (parsed as FinancialPlan[]) : [];
+    } catch {
+      plans = [];
+    }
     const plan = plans.find((p) => p.id === planId);
     if (!plan) return;
-    const reviewed = reviewPlan(plan, { profileId: '', holdings, prepayments: [] });
-    const result = recordCompletedPlan(reviewed, { profileId: '', holdings, prepayments: [] }, input);
+    const reviewed = reviewPlan(plan, { profileId: '', holdings, prepayments });
+    const result = recordCompletedPlan(reviewed, { profileId: '', holdings, prepayments }, input);
     // Commit the recorded portfolio through the parent's replace adapter
     onRecordedPortfolio?.(result.portfolio);
     const rest = plans.filter((p) => p.id !== planId);
@@ -585,7 +597,7 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
   }
 
   // ---- Saved scenarios (Task 9) ----
-  const viewsStorage = typeof window !== 'undefined' ? window.localStorage : null;
+  const viewsStorage = safeLocalStorage();
   const savedScenarios = viewsStorage
     ? loadScenarios(viewsStorage).filter((s) => s.workspace === workspace && s.kind === 'rebalance')
     : [];
@@ -596,7 +608,11 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
     if (name === null) return;
     const trimmed = name.trim();
     if (trimmed.length === 0 || trimmed.length > 80) return;
-    const storage = window.localStorage;
+    const storage = safeLocalStorage();
+    if (!storage) {
+      window.alert('Could not save this scenario — browser storage is unavailable.');
+      return;
+    }
     const scenario: RebalanceScenario = {
       id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: trimmed,
@@ -621,7 +637,7 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
     const status = scenarioStatus(scenario, {
       profileId: '',
       holdings,
-      prepayments: [],
+      prepayments,
     });
     if (status === 'missing-source' || status === 'overdrawn') {
       window.alert(
@@ -671,14 +687,15 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
         <SavedScenarioPanel
           scenarios={savedScenarios}
           activeScenarioId={null}
-          statusOf={(s) => scenarioStatus(s, { profileId: '', holdings, prepayments: [] })}
+          statusOf={(s) => scenarioStatus(s, { profileId: '', holdings, prepayments })}
           onOpen={handleOpenRebalanceScenario}
           onDelete={(id) => {
-            const storage = window.localStorage;
-            deleteScenario(storage, id);
+            const storage = safeLocalStorage();
+            if (storage) deleteScenario(storage, id);
           }}
           onRename={(id, name) => {
-            const storage = window.localStorage;
+            const storage = safeLocalStorage();
+            if (!storage) return;
             const all = loadScenarios(storage);
             const target = all.find((s) => s.id === id);
             if (target) saveScenario(storage, { ...target, name });
@@ -687,7 +704,10 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
             if (!sourceHolding || destinations.length === 0) {
               return { ok: false, error: 'Pick a source and at least one destination first.' };
             }
-            const storage = window.localStorage;
+            const storage = safeLocalStorage();
+            if (!storage) {
+              return { ok: false, error: 'Browser storage is unavailable.' };
+            }
             const scenario: RebalanceScenario = {
               id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               name,
@@ -709,10 +729,46 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
 
       {/* Financial plans (Task 18): draft plans that can be recorded once completed */}
       {(() => {
-        const storage = typeof window !== 'undefined' ? window.localStorage : null;
-        const plans: FinancialPlan[] = storage
-          ? (JSON.parse(storage.getItem('vestora.plans.v1') ?? '[]') as FinancialPlan[]).filter((p) => p.workspace === workspace)
-          : [];
+        const storage = safeLocalStorage();
+        let plans: FinancialPlan[] = [];
+        if (storage) {
+          // Final-review fix: corrupt/foreign mirror data degrades to empty
+          // instead of crashing the tab.
+          try {
+            const parsed: unknown = JSON.parse(storage.getItem('vestora.plans.v1') ?? '[]');
+            plans = Array.isArray(parsed)
+              ? (parsed as FinancialPlan[]).filter(
+                  (p) =>
+                    p &&
+                    typeof p.id === 'string' &&
+                    (p.workspace === 'personal' || p.workspace === 'sample') &&
+                    (p.status === 'draft' || p.status === 'reviewed' || p.status === 'recorded')
+                )
+              : [];
+          } catch {
+            plans = [];
+          }
+        }
+        plans = plans.filter((p) => p.workspace === workspace);
+        // Final-review fix (undo coherence): a plan whose baseline fingerprint
+        // matches the CURRENT ledger is by definition not yet reflected in it,
+        // so a 'recorded' status left behind by an Undo reverts to reviewed.
+        const currentFp = portfolioFingerprintValue;
+        const reverted = plans.some(
+          (p) => p.status === 'recorded' && p.baselineFingerprint === currentFp
+        );
+        if (reverted && storage) {
+          plans = plans.map((p) =>
+            p.status === 'recorded' && p.baselineFingerprint === currentFp
+              ? { ...p, status: 'reviewed' as const, recordedAt: undefined }
+              : p
+          );
+          try {
+            storage.setItem('vestora.plans.v1', JSON.stringify(plans));
+          } catch {
+            // storage unavailable — in-memory revert still applies
+          }
+        }
         if (plans.length === 0) return null;
         return (
           <div className="rounded-xl border border-slate-700 bg-paper p-4 space-y-2">
@@ -768,7 +824,7 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
                     type="button"
                     onClick={() => {
                       const rest = plans.filter((p) => p.id !== plan.id);
-                      window.localStorage.setItem('vestora.plans.v1', JSON.stringify(rest));
+                      storage?.setItem('vestora.plans.v1', JSON.stringify(rest));
                       setPlanFeedback('');
                     }}
                     aria-label={`Delete plan`}

@@ -1,5 +1,6 @@
 import type { AssetCategory, Holding, TaxTag } from '../types/wealth';
 import { validateHolding } from './holdingValidation';
+import { withDerivedMaturity } from './maturity';
 
 /**
  * Shared asset-specific form schema (Task 17): one source of truth for
@@ -197,6 +198,15 @@ export function holdingFromForm(draft: Partial<Holding>, existing?: Holding): Ho
       purchaseDateQuality: unknownDate ? 'unknown' : (draft.meta?.purchaseDateQuality ?? 'reported'),
     },
   };
+  // Final-review fix: derived maturity fields must reflect the values just
+  // built, never stale countdowns spread from an existing record.
+  delete (built as Partial<Holding>).daysToMaturity;
+  delete (built as Partial<Holding>).isMatured;
+  const derived = withDerivedMaturity(built);
+  Object.assign(built, {
+    ...(derived.daysToMaturity !== undefined ? { daysToMaturity: derived.daysToMaturity } : {}),
+    ...(derived.isMatured !== undefined ? { isMatured: derived.isMatured } : {}),
+  });
 
   const validation = validateHolding(built);
   if (!validation.valid) {

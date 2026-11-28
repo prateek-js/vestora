@@ -61,6 +61,14 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
   // Task 14: editable review over the staged rows (repairs, include/exclude).
   const [review, setReview] = useState<ImportReview | null>(null);
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
+  // Final-review fix: switching append→replace leaves reconciliation behind;
+  // reset readiness so Apply is never disabled without a visible reason.
+  useEffect(() => {
+    if (strategy === 'replace') {
+      setReconciliationReady(true);
+      reconciliationSummaryRef.current = null;
+    }
+  }, [strategy]);
   // Guards against a slow earlier file-read overwriting a newer selection.
   const readTokenRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -391,7 +399,7 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
               {strategy === 'append' && current.holdings.length > 0 && preview.holdings.length > 0 && (
                 <ImportReconciliationPanel
                   existing={current.holdings}
-                  incoming={preview.holdings}
+                  incoming={review ? reviewValidation?.holdings ?? preview.holdings : preview.holdings}
                   sourceFormat={preview.sourceFormat}
                   onDecided={(ready, summary) => setReconciliationReady(ready)}
                   summaryRef={reconciliationSummaryRef}

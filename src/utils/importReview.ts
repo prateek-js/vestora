@@ -184,6 +184,11 @@ export function validateImportReview(review: ImportReview): {
             name: r.holding.name ?? '',
             category: r.holding.category ?? 'MUTUAL_FUND',
             institution: r.holding.institution ?? 'Imported',
+            // Final-review fix: optional identity/venue fields from the parsed
+            // holding survive the review (folio refs, 30d gain, venue marker).
+            accountNumberMask: r.holding.accountNumberMask,
+            listedVenue: r.holding.listedVenue,
+            gain30dPct: r.holding.gain30dPct,
             investedAmount: r.holding.investedAmount ?? 0,
             currentValue: r.holding.currentValue ?? 0,
             currency: 'INR',

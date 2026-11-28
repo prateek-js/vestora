@@ -3,6 +3,7 @@ import type { StorageAdapter, StorageResult } from './storageAdapter';
 import { tryStorageWrite } from './storageAdapter';
 import { DEMO_PROFILES } from '../data/mockData';
 import { loadPersistedPortfolio, sampleHoldingsFor } from './portfolioStorage';
+import { withDerivedMaturity } from './maturity';
 
 /**
  * Workspace persistence (v2): separate sample and personal slots under
@@ -21,11 +22,27 @@ export const WORKSPACE_KEY = 'vestora.workspace.v2';
 function isValidPortfolio(v: unknown): v is PortfolioState {
   if (typeof v !== 'object' || v === null) return false;
   const rec = v as Record<string, unknown>;
-  return (
-    typeof rec.profileId === 'string' &&
-    Array.isArray(rec.holdings) &&
-    Array.isArray(rec.prepayments)
-  );
+  if (typeof rec.profileId !== 'string') return false;
+  if (!Array.isArray(rec.holdings) || !Array.isArray(rec.prepayments)) return false;
+  // Final-review fix: shallow Array.isArray let shape-valid corrupt records
+  // load and crash the UI. Every holding must carry the core field types.
+  for (const h of rec.holdings) {
+    if (typeof h !== 'object' || h === null) return false;
+    const hr = h as Record<string, unknown>;
+    if (typeof hr.id !== 'string' || typeof hr.name !== 'string' || typeof hr.category !== 'string') {
+      return false;
+    }
+    if (typeof hr.investedAmount !== 'number' || typeof hr.currentValue !== 'number') {
+      return false;
+    }
+    if (typeof hr.purchaseDate !== 'string') return false;
+  }
+  for (const p of rec.prepayments) {
+    if (typeof p !== 'object' || p === null) return false;
+    const pr = p as Record<string, unknown>;
+    if (typeof pr.id !== 'string' || typeof pr.amountInBase !== 'number') return false;
+  }
+  return true;
 }
 
 function parseWorkspace(raw: string | null): WorkspaceState | null {
@@ -42,11 +59,16 @@ function parseWorkspace(raw: string | null): WorkspaceState | null {
   if (rec.active !== 'sample' && rec.active !== 'personal') return null;
   if (!isValidPortfolio(rec.personal) && rec.personal !== null) return null;
   if (!isValidPortfolio(rec.sample) && rec.sample !== null) return null;
+  // Final-review fix: recompute maturity countdowns on load so a v2 workspace
+  // reopened days later reflects the calendar, not the save date (same rule
+  // as the v1 path).
+  const rederive = (slot: PortfolioState | null): PortfolioState | null =>
+    slot ? { ...slot, holdings: slot.holdings.map(withDerivedMaturity) } : null;
   return {
     version: 2,
     active: rec.active,
-    personal: rec.personal as PortfolioState | null,
-    sample: rec.sample as PortfolioState | null,
+    personal: rederive(rec.personal as PortfolioState | null),
+    sample: rederive(rec.sample as PortfolioState | null),
   };
 }
 

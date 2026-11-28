@@ -62,13 +62,26 @@ test('history caps at 20 entries, evicting the oldest', () => {
   assert.equal(history.past[19].label, 'Step 5', 'oldest evicted');
 });
 
-test('oversize snapshots are reported, not recorded', () => {
+test('oversize snapshots are refused alone; over-budget histories evict oldest', () => {
+  // A snapshot that alone exceeds the budget is refused outright.
   const huge = ws(1);
-  // Simulate a 3 MiB snapshot by inflating a notes field
   huge.personal!.holdings[0].notes = 'x'.repeat(3 * 1024 * 1024);
   const result = recordHistory(EMPTY_HISTORY, huge, 'Huge', 'T');
   assert.equal(result.past.length, 0, 'oversize entry refused');
   assert.equal(historyOverBudget(result), false);
+
+  // Final-review fix: a growing history evicts the OLDEST entries to fit,
+  // never wipes everything.
+  let history = EMPTY_HISTORY;
+  for (let i = 0; i < 5; i++) {
+    const state = ws(1);
+    state.personal!.holdings[0].notes = 'y'.repeat(600 * 1024); // ~600 KiB each
+    history = recordHistory(history, state, `Step ${i}`, `T${i}`);
+  }
+  assert.ok(history.past.length > 0, 'some entries retained');
+  assert.ok(history.past.length < 5, 'oldest entries evicted to fit');
+  assert.equal(history.past[0].label, 'Step 4', 'newest retained first');
+  assert.equal(historyOverBudget(history), false, 'evicted history fits the budget');
 });
 
 test('serialization round-trips; corrupt records degrade to empty', () => {

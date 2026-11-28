@@ -680,23 +680,42 @@ function parseRowsToStatement(
 
   // Task 14: build editable review rows from headers + raw rows so rejected
   // rows can be repaired in the preview rather than silently lost.
+  // Final-review fix: same-named rows bind one-to-one by consumption order —
+  // never two rows to the first holding of a name.
   const headers = rows[0].map((h) => String(h ?? '').trim());
-  const acceptedNames = new Set(holdings.map((h) => h.name));
+  const acceptedByName = new Map<string, Holding[]>();
+  for (const h of holdings) {
+    const list = acceptedByName.get(h.name) ?? [];
+    list.push(h);
+    acceptedByName.set(h.name, list);
+  }
   rows.slice(1).forEach((row, idx) => {
     const raw: Record<string, string> = {};
     headers.forEach((h, i) => {
       if (h) raw[h] = String(row[i] ?? '');
     });
-    const name = String(row.find((c) => String(c ?? '').trim() !== '') ?? '').trim();
+    // Final-review fix: identify the row by a KNOWN name header when present
+    // (folio-first CAS layouts put the folio first; the old first-non-empty
+    // heuristic bound folio numbers as names). Fall back to first-non-empty.
+    const nameHeaderIdx = headers.findIndex((h) =>
+      /^(instrument name|instrumentname|scheme name|schemename|scheme|fund|stock|deposit name|depositname|description|particulars)$/i.test(h)
+    );
+    let name =
+      nameHeaderIdx >= 0
+        ? String(row[nameHeaderIdx] ?? '').trim()
+        : String(row.find((c) => String(c ?? '').trim() !== '') ?? '').trim();
+    if (!name) {
+      name = String(row.find((c) => String(c ?? '').trim() !== '') ?? '').trim();
+    }
     if (!name || /^(total|grand\s*total|subtotal|summary)$/i.test(name)) return;
-    const accepted = acceptedNames.has(name);
+    const candidates = acceptedByName.get(name) ?? [];
+    const accepted = candidates.length > 0;
+    const bound = accepted ? candidates.shift()! : undefined;
     reviewRows.push({
       id: `rv-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       sourceRow: idx + 2,
       raw,
-      holding: accepted
-        ? holdings.find((h) => h.name === name) ?? { name }
-        : { name },
+      holding: bound ? { ...bound } : { name },
       included: accepted,
       errors: accepted ? {} : { row: skipped.find((s) => s.row === idx + 2)?.reason ?? 'Row could not be parsed' },
     });

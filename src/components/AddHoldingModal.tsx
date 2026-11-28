@@ -5,6 +5,7 @@ import { holdingFromForm } from '../utils/holdingFormSchema';
 import { HelpPopover } from './HelpPopover';
 import { FundSchemeCombobox } from './FundSchemeCombobox';
 import { DraftRecoveryBanner } from './DraftRecoveryBanner';
+import { safeLocalStorage } from '../utils/safeStorage';
 import {
   discardDraft,
   draftConflict,
@@ -52,7 +53,7 @@ export const AddHoldingModal: React.FC<AddHoldingModalProps> = ({
   // Task 15: mapped AMFI scheme (code + official name) via autocomplete.
   const [mappedScheme, setMappedScheme] = useState<{ schemeCode: number; schemeName: string } | null>(null);
   // Task 16: local draft recovery for unfinished entries.
-  const draftStorage = typeof window !== 'undefined' ? window.localStorage : null;
+  const draftStorage = safeLocalStorage();
   const [pendingDraft, setPendingDraft] = useState<DraftRecord | null>(null);
   const [draftCleared, setDraftCleared] = useState(false);
   const [resumeDraft, setResumeDraft] = useState<DraftRecord | null>(null);

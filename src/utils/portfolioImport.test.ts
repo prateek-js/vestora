@@ -146,3 +146,20 @@ test('Task 6: parsePortfolioFile ignores intent for parsing (commit decides sema
   });
   assert.deepEqual(stripIds(asRestore), stripIds(asHoldings));
 });
+
+// Final-review regression: same-named rows must each commit their own amounts.
+test('Final review: two same-named rows commit their own values (no name-collision loss)', async () => {
+  const text = [
+    'Instrument Name,Category,Institution,Invested Amount,Current Value,Purchase Date,Maturity Date,Currency',
+    'SBI FD,FD,SBI,100000,110000,2025-01-01,2026-06-01,INR',
+    'SBI FD,FD,SBI,200000,220000,2025-02-01,2026-07-01,INR',
+  ].join('\n');
+  const preview = await parsePortfolioFile(new File([text], 'dup-names.csv', { type: 'text/csv' }), 'holdings');
+  assert.equal(preview.holdings.length, 2, 'parser still emits both rows');
+  // The review rows must carry DISTINCT values so repair/commit doesn't duplicate the first row.
+  const amounts = (preview.reviewRows ?? [])
+    .filter((r) => r.included)
+    .map((r) => r.holding.currentValue)
+    .sort((a, b) => (a ?? 0) - (b ?? 0));
+  assert.deepEqual(amounts, [110000, 220000], 'each row binds its own holding');
+});
