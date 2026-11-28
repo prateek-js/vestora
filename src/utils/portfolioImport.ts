@@ -38,6 +38,7 @@ export function parsePortfolioText(text: string): ImportPreview {
     sourceFormat: 'text',
     skipped: result.skipped,
     warnings: result.skipped.length > 0 ? [`${result.skipped.length} row(s) skipped`] : [],
+    reviewRows: result.reviewRows,
   };
 }
 
@@ -49,6 +50,7 @@ export function parsePortfolioWorkbook(buffer: ArrayBuffer): ImportPreview {
     sourceFormat: 'workbook',
     skipped: result.parsed.skipped,
     warnings: result.parsed.skipped.length > 0 ? [`${result.parsed.skipped.length} row(s) skipped`] : [],
+    reviewRows: result.parsed.reviewRows,
   };
 }
 

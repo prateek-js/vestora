@@ -121,6 +121,7 @@ test('Task 6: equivalent files parse identically regardless of entry point', asy
   const stripIds = (p: typeof fromWelcome) => ({
     ...p,
     holdings: p.holdings.map((h) => ({ ...h, id: '' })),
+    reviewRows: undefined,
   });
   assert.deepEqual(stripIds(fromChat), stripIds(fromWelcome));
   assert.deepEqual(stripIds(fromToolbar), stripIds(fromWelcome));
@@ -141,6 +142,7 @@ test('Task 6: parsePortfolioFile ignores intent for parsing (commit decides sema
   const stripIds = (p: typeof asHoldings) => ({
     ...p,
     holdings: p.holdings.map((h) => ({ ...h, id: '' })),
+    reviewRows: undefined,
   });
   assert.deepEqual(stripIds(asRestore), stripIds(asHoldings));
 });

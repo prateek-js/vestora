@@ -33,4 +33,24 @@ export interface ImportPreview {
   sourceFormat: 'workbook' | 'text' | 'json';
   skipped: ImportSkippedRow[];
   warnings: string[];
+  /**
+   * Task 14: every recognizable source row (including rejected ones) with
+   * raw field values, so the review step can repair and include them.
+   * Optional for compatibility with earlier parse results.
+   */
+  reviewRows?: ImportReviewRow[];
+}
+
+/**
+ * One editable row in the staged import (Task 14). `raw` keeps the original
+ * field values for provenance; `holding` is the editable projection;
+ * `errors` maps field names to validation messages.
+ */
+export interface ImportReviewRow {
+  id: string;
+  sourceRow: number;
+  raw: Record<string, string>;
+  holding: Partial<Holding>;
+  included: boolean;
+  errors: Record<string, string>;
 }

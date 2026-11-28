@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { AssetCategory, CurrencyCode, Holding, HoldingMeta, TaxTag } from '../types/wealth';
+import type { ImportReviewRow } from '../types/portfolioImport';
 import { todayIso, isoFromToday, withDerivedMaturity } from './maturity';
 import { RENORM_RATE } from './portfolioStorage';
 
@@ -24,6 +25,11 @@ export interface ParsedStatement {
   /** Rows we couldn't confidently map, with the reason. */
   skipped: { row: number; reason: string; raw: string }[];
   sheetName?: string;
+  /**
+   * Task 14: every data row (accepted and rejected) with raw field values,
+   * so the import review can repair and include rejected rows.
+   */
+  reviewRows?: ImportReviewRow[];
 }
 
 export interface WorkbookPreview {
@@ -662,6 +668,7 @@ function parseRowsToStatement(
   }
 
   const skipped: ParsedStatement['skipped'] = [];
+  const reviewRows: ImportReviewRow[] = [];
   const holdings =
     format === 'PORTFOLIO_SHEET'
       ? parsePortfolioSheet(rows, skipped)
@@ -671,11 +678,36 @@ function parseRowsToStatement(
           ? parseFdRegistry(rows, skipped)
           : parseMfCentral(rows, skipped);
 
+  // Task 14: build editable review rows from headers + raw rows so rejected
+  // rows can be repaired in the preview rather than silently lost.
+  const headers = rows[0].map((h) => String(h ?? '').trim());
+  const acceptedNames = new Set(holdings.map((h) => h.name));
+  rows.slice(1).forEach((row, idx) => {
+    const raw: Record<string, string> = {};
+    headers.forEach((h, i) => {
+      if (h) raw[h] = String(row[i] ?? '');
+    });
+    const name = String(row.find((c) => String(c ?? '').trim() !== '') ?? '').trim();
+    if (!name || /^(total|grand\s*total|subtotal|summary)$/i.test(name)) return;
+    const accepted = acceptedNames.has(name);
+    reviewRows.push({
+      id: `rv-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      sourceRow: idx + 2,
+      raw,
+      holding: accepted
+        ? holdings.find((h) => h.name === name) ?? { name }
+        : { name },
+      included: accepted,
+      errors: accepted ? {} : { row: skipped.find((s) => s.row === idx + 2)?.reason ?? 'Row could not be parsed' },
+    });
+  });
+
   return {
     format,
     holdings: holdings.map(withDerivedMaturity),
     skipped,
     sheetName,
+    reviewRows,
   };
 }
 

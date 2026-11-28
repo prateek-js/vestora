@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
   UploadCloud,
@@ -14,6 +14,14 @@ import type { PortfolioState } from '../types/portfolioWorkspace';
 import type { Holding } from '../types/wealth';
 import type { ReconciliationDecision } from '../utils/importReconciliation';
 import { reconcileImport } from '../utils/importReconciliation';
+import {
+  buildReviewFromParsed,
+  setRowIncluded,
+  updateImportRow,
+  validateImportReview,
+  type ImportReview,
+} from '../utils/importReview';
+import { ImportPreviewTable } from './ImportPreviewTable';
 import { parsePortfolioFile } from '../utils/portfolioImport';
 import { formatCurrency } from '../utils/currency';
 import { useDialogA11y } from '../utils/dialogA11y';
@@ -50,6 +58,9 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
   const [reconciliationReady, setReconciliationReady] = useState(true);
   const reconciliationSummaryRef = useRef<(() => ReconciliationDecision[]) | null>(null);
   const reconciliationSummary = useRef('');
+  // Task 14: editable review over the staged rows (repairs, include/exclude).
+  const [review, setReview] = useState<ImportReview | null>(null);
+  const [editingRowId, setEditingRowId] = useState<string | null>(null);
   // Guards against a slow earlier file-read overwriting a newer selection.
   const readTokenRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -81,6 +92,14 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
     if (isOpen) headingRef.current?.focus();
   }, [isOpen]);
 
+  // Task 14: live validation over edited review rows.
+  const reviewValidation = useMemo(
+    () => (review ? validateImportReview(review) : null),
+    [review]
+  );
+  const reviewReviewValid = reviewValidation?.valid ?? false;
+  const reviewReviewCount = reviewValidation?.holdings.length ?? 0;
+
   if (!request) return null;
 
   const isRestore = request.intent === 'restore';
@@ -93,7 +112,9 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
       if (token !== readTokenRef.current) return; // a newer selection arrived
       setFileName(file.name);
       setPreview(result);
-      if (result.holdings.length === 0) {
+      setReview(buildReviewFromParsed(result, result.sourceFormat));
+      setEditingRowId(null);
+      if (result.holdings.length === 0 && !result.reviewRows?.some((r) => !r.included)) {
         setError('This file parsed, but no recognizable holdings were found in it.');
       }
     } catch (err) {
@@ -262,7 +283,27 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
                 </button>
               </div>
 
-              {/* Preview table */}
+              {/* Preview table (Task 14: editable rows with repair) */}
+              {review ? (
+                <>
+                  <ImportPreviewTable
+                    review={review}
+                    onUpdateRow={(rowId, patch) => {
+                      setReview((prev) => (prev ? updateImportRow(prev, rowId, patch) : prev));
+                    }}
+                    onSetIncluded={(rowId, included) => {
+                      setReview((prev) => (prev ? setRowIncluded(prev, rowId, included) : prev));
+                    }}
+                    editingRowId={editingRowId}
+                    onEditRow={setEditingRowId}
+                  />
+                  {reviewReviewValid && (
+                    <p className="text-2xs text-emerald-800 font-medium">
+                      {reviewReviewCount} holding{reviewReviewCount === 1 ? '' : 's'} ready after edits
+                    </p>
+                  )}
+                </>
+              ) : (
               <div className="border border-slate-700 rounded-xl overflow-hidden">
                 <div className="max-h-56 overflow-y-auto">
                   <table className="w-full text-left text-xs">
@@ -294,6 +335,7 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
                   </table>
                 </div>
               </div>
+              )}
 
               {preview.skipped.length > 0 && (
                 <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-xs">
@@ -372,11 +414,15 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
             >
               Cancel
             </button>
-            {preview && preview.holdings.length > 0 && (
+            {preview && preview.holdings.length > 0 && (() => {
+              // When a review exists, Apply commits its validated set.
+              const effectiveHoldings = review && reviewReviewValid ? reviewValidation!.holdings : preview.holdings;
+              const canApply = review ? reviewReviewValid && reviewReviewCount > 0 : preview.holdings.length > 0;
+              return (
               <button
                 type="button"
                 onClick={() => {
-                  if (applied) return;
+                  if (applied || !canApply) return;
                   if (!reconciliationReady) return; // undecided matches block Apply
                   setApplied(true);
                   // With append + reconciliation decisions, commit the
@@ -385,7 +431,7 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
                   // as a replace of holdings that already include updates.
                   if (strategy === 'append' && reconciliationSummaryRef.current) {
                     const decisions = reconciliationSummaryRef.current();
-                    const result = reconcileImport(current.holdings, preview.holdings, decisions);
+                    const result = reconcileImport(current.holdings, effectiveHoldings, decisions);
                     // The reconciled array IS the whole ledger: send it as a
                     // replace, but preserve the ledger's current prepayments
                     // by carrying them in the preview.
@@ -395,17 +441,26 @@ export const ImportAssistant: React.FC<ImportAssistantProps> = ({
                     );
                     return;
                   }
+                  if (review && reviewReviewValid) {
+                    // Edited review: validated rows replace the parsed set.
+                    onApply(
+                      { ...preview, holdings: reviewValidation!.holdings },
+                      strategy
+                    );
+                    return;
+                  }
                   onApply(preview, strategy);
                 }}
-                disabled={applied || !reconciliationReady}
+                disabled={applied || !reconciliationReady || !canApply}
                 className="px-5 py-2 text-xs font-semibold text-paper bg-ink hover:bg-ink/90 disabled:opacity-50 rounded-lg transition-colors flex items-center gap-2"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 <span>
-                  {strategy === 'replace' ? 'Restore' : 'Add'} {preview.holdings.length} holding{preview.holdings.length === 1 ? '' : 's'}
+                  {strategy === 'replace' ? 'Restore' : 'Add'} {effectiveHoldings.length} holding{effectiveHoldings.length === 1 ? '' : 's'}
                 </span>
               </button>
-            )}
+              );
+            })()}
           </div>
         </div>
       </div>
