@@ -26,7 +26,6 @@ import { sampleHoldingsFor } from '../utils/portfolioStorage';
 import { useSplit } from './useSplit';
 import {
   ContactMakerModal,
-  MakerDeskStrip,
   MakerTriggerButton,
   type ContactTopicId,
 } from '../components/ContactMaker';
@@ -322,13 +321,6 @@ export default function DemoApp() {
             onEditConditions={() => go('see')}
           />
         )}
-
-        <div className="mt-24 pt-8 border-t border-ink/10">
-          <MakerDeskStrip
-            onOpenContact={(topic) => openContact(topic ?? 'question')}
-            contextLabel={`vestorawealths.app/demo (${state.chapter})`}
-          />
-        </div>
       </main>
 
       <ContactMakerModal

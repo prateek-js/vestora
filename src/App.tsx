@@ -36,11 +36,7 @@ import { generatePortfolioPdfReport } from './utils/pdfReport';
 import { OnboardingTour } from './components/OnboardingTour';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { PortfolioChatDrawer } from './components/PortfolioChatDrawer';
-import {
-  ContactMakerModal,
-  MakerDeskStrip,
-  type ContactTopicId,
-} from './components/ContactMaker';
+import { ContactMakerModal, type ContactTopicId } from './components/ContactMaker';
 import { syncDocumentSeo } from './utils/seo';
 import { AppTab, planUrlSync, tabFromHash } from './utils/tabRouting';
 import { RotateCcw, Download, Upload, ShieldCheck, FileSpreadsheet, FileText, CheckCircle2, X } from 'lucide-react';
@@ -689,14 +685,9 @@ export default function App() {
         )}
       </main>
 
-      {/* Maker Desk, SEO Guides & Privacy Footer */}
+      {/* SEO Guides & Privacy Footer */}
       <footer className="border-t border-ink/10 bg-mist">
         <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
-          <MakerDeskStrip
-            onOpenContact={(topic) => openContact(topic ?? 'question')}
-            contextLabel={`vestorawealths.app/#${activeTab}`}
-          />
-
           <nav
             aria-label="Free Wealth Calculators and Guides"
             className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink/70 border-b border-ink/10 pb-3"

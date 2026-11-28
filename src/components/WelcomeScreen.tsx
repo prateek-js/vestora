@@ -1,11 +1,7 @@
 import React, { useState } from 'react';
 import { PlusCircle, Sparkles, FileUp, ArchiveRestore } from 'lucide-react';
 import { VestoraLogo } from './VestoraLogo';
-import {
-  ContactMakerModal,
-  MakerDeskStrip,
-  type ContactTopicId,
-} from './ContactMaker';
+import { ContactMakerModal, type ContactTopicId } from './ContactMaker';
 
 export type WelcomeAction = 'sample' | 'scratch' | 'import' | 'restore';
 
@@ -128,15 +124,6 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             </>
           )}
         </div>
-
-        <MakerDeskStrip
-          compact
-          contextLabel="vestorawealths.app (welcome)"
-          onOpenContact={(topic) => {
-            setContactTopic(topic ?? 'hello');
-            setContactOpen(true);
-          }}
-        />
       </div>
 
       <ContactMakerModal

@@ -8,12 +8,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { SEO_PAGES, SEO_PAGE_LIST, SeoPageSlug } from '../data/seoPages';
-import {
-  ContactMakerModal,
-  MakerDeskStrip,
-  MakerTriggerButton,
-  type ContactTopicId,
-} from './ContactMaker';
+import { ContactMakerModal, type ContactTopicId } from './ContactMaker';
 
 function formatInr(value: number): string {
   const abs = Math.abs(value);
@@ -526,7 +521,6 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({ slug }) => {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            <MakerTriggerButton onClick={() => openContact('question')} variant="seo" />
             <a
               href={page.ctaHref}
               className="px-3.5 py-2 text-xs font-semibold text-paper bg-ink hover:bg-ink/90 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
@@ -669,11 +663,6 @@ export const SeoLandingPage: React.FC<SeoLandingPageProps> = ({ slug }) => {
             ))}
           </div>
         </section>
-        {/* Direct-to-Maker Desk */}
-        <MakerDeskStrip
-          onOpenContact={(topic) => openContact(topic ?? 'question')}
-          contextLabel={`vestorawealths.app/${slug}/`}
-        />
       </main>
 
       {/* Footer */}
