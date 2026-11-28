@@ -11,8 +11,11 @@ import {
   ArrowRight,
   Sparkles,
   Calendar,
+  CalendarClock,
   Shuffle,
 } from 'lucide-react';
+import { MaturityReminderModal } from './MaturityReminderModal';
+import { trackEvent } from '../utils/analytics';
 
 type MaturityWindowFilter = 'ALL' | 'URGENT_30' | 'WINDOW_60' | 'WINDOW_90' | 'BEYOND_90';
 
@@ -65,6 +68,8 @@ export const MaturityRadarTab: React.FC<MaturityRadarTabProps> = ({
   const [selectedRiskTier, setSelectedRiskTier] = useState<RiskProfile | 'ALL'>('ALL');
   const [selectedHoldingId, setSelectedHoldingId] = useState<string>('');
   const [timelineFilter, setTimelineFilter] = useState<MaturityWindowFilter>('ALL');
+  // Maturity reminder export (Task 9)
+  const [isReminderOpen, setIsReminderOpen] = useState(false);
 
   // Compute Maturity Timeline entries for all holdings with a maturity date or daysToMaturity
   const { timelineEntries, openEndedCount, bucketTotals } = useMemo(() => {
@@ -205,6 +210,19 @@ export const MaturityRadarTab: React.FC<MaturityRadarTabProps> = ({
               )}
             </span>
           </div>
+        </div>
+
+        {/* Maturity reminder export (Task 9) */}
+        <div className="mt-4 pt-4 border-t border-ink/10 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setIsReminderOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-ink hover:border-emerald-500/60 hover:text-emerald-800 transition-colors"
+            title="Download a calendar file with reminders for upcoming maturities"
+          >
+            <CalendarClock className="w-3.5 h-3.5 text-emerald-700" />
+            <span>Export maturity reminders (.ics)</span>
+          </button>
         </div>
       </div>
 
@@ -687,6 +705,22 @@ export const MaturityRadarTab: React.FC<MaturityRadarTabProps> = ({
           );
         })}
       </div>
+
+      <MaturityReminderModal
+        isOpen={isReminderOpen}
+        holdings={holdings}
+        onClose={() => setIsReminderOpen(false)}
+        onDownload={(ics) => {
+          const blob = new Blob([ics], { type: 'text/calendar' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'vestora-maturity-reminders.ics';
+          a.click();
+          URL.revokeObjectURL(url);
+          trackEvent('maturity_calendar_exported', { holdings: holdings.length });
+        }}
+      />
     </div>
   );
 };

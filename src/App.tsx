@@ -1015,6 +1015,8 @@ export default function App() {
             holdings={holdings}
             initialSourceHoldingId={rebalanceSourceId}
             prepayments={prepayments}
+            workspace={workspace.active}
+            portfolioFingerprintValue={activePortfolioFingerprint}
             onExecuteRebalance={handleExecuteRebalance}
             onClearPrepayments={() => setPrepayments([])}
             onNavigateToOverview={() => setActiveTab('overview')}
@@ -1040,7 +1042,11 @@ export default function App() {
         )}
 
         {activeTab === 'simulator' && (
-          <MacroSimulatorTab holdings={holdings} />
+          <MacroSimulatorTab
+            holdings={holdings}
+            workspace={workspace.active}
+            portfolioFingerprintValue={activePortfolioFingerprint}
+          />
         )}
       </main>
 

@@ -1,5 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { Holding, MacroParameters, PortfolioAllocation } from '../types/wealth';
+import type { MacroScenario, SavedScenario } from '../types/portfolioScenario';
+import { loadScenarios, saveScenario, deleteScenario, scenarioStatus } from '../utils/portfolioScenarios';
+import { SavedScenarioPanel } from './SavedScenarioPanel';
 import { logAnalytics, trackEvent } from '../utils/analytics';
 import { formatCurrency, formatPercent } from '../utils/currency';
 import {
@@ -23,10 +26,16 @@ import {
 
 interface MacroSimulatorTabProps {
   holdings: Holding[];
+  /** Workspace kind for scenario storage (Task 9). */
+  workspace: 'sample' | 'personal';
+  /** Portfolio fingerprint the current inputs were built against. */
+  portfolioFingerprintValue: string;
 }
 
 export const MacroSimulatorTab: React.FC<MacroSimulatorTabProps> = ({
   holdings,
+  workspace,
+  portfolioFingerprintValue,
 }) => {
   // Current portfolio valuation in base currency
   const totalNetWorth = useMemo(() => {
@@ -53,6 +62,8 @@ export const MacroSimulatorTab: React.FC<MacroSimulatorTabProps> = ({
   // Shuffled Allocation State (starts matched to current allocation)
   const [shuffledAlloc, setShuffledAlloc] = useState<PortfolioAllocation>(initialAllocation);
   const [shuffledFeedback, setShuffledFeedback] = useState(false);
+  // Scenario currently loaded into the inputs (Task 9); cleared when inputs change.
+  const [activeMacroScenarioId, setActiveMacroScenarioId] = useState<string | null>(null);
 
   // Dynamic recommendation based strictly on the current slider inputs
   const inputCalibratedShuffle = useMemo(() => {
@@ -212,6 +223,50 @@ export const MacroSimulatorTab: React.FC<MacroSimulatorTabProps> = ({
             <span className="text-ink/70">Protection Horizon:</span>
             <span className="text-ink font-bold">{params.projectionHorizonYears} Years</span>
           </div>
+        </div>
+
+        {/* Saved stress scenarios (Task 9) */}
+        <div className="mt-4 pt-4 border-t border-ink/10">
+          <SavedScenarioPanel
+            scenarios={
+              (typeof window !== 'undefined' ? loadScenarios(window.localStorage) : [])
+                .filter((s) => s.workspace === workspace && s.kind === 'macro')
+            }
+            activeScenarioId={activeMacroScenarioId}
+            statusOf={(s) => scenarioStatus(s, { profileId: '', holdings, prepayments: [] })}
+            onOpen={(s) => {
+              if (s.kind !== 'macro') return;
+              setParams(s.factors);
+              setShuffledAlloc(s.allocation);
+              setActiveMacroScenarioId(s.id);
+            }}
+            onDelete={(id) => {
+              if (typeof window !== 'undefined') deleteScenario(window.localStorage, id);
+            }}
+            onRename={(id, name) => {
+              if (typeof window === 'undefined') return;
+              const all = loadScenarios(window.localStorage);
+              const target = all.find((s) => s.id === id);
+              if (target) saveScenario(window.localStorage, { ...target, name });
+            }}
+            onSaveCurrent={(name) => {
+              if (typeof window === 'undefined') return { ok: false, error: 'No storage.' };
+              const scenario: MacroScenario = {
+                id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                name,
+                workspace,
+                createdAt: new Date().toISOString(),
+                portfolioFingerprint: portfolioFingerprintValue,
+                kind: 'macro',
+                factors: params,
+                allocation: shuffledAlloc,
+              };
+              const result = saveScenario(window.localStorage, scenario);
+              if (result.ok) setActiveMacroScenarioId(scenario.id);
+              return result.ok ? { ok: true } : { ok: false, error: 'Browser storage is unavailable.' };
+            }}
+            kindLabel="Stress test"
+          />
         </div>
       </div>
 

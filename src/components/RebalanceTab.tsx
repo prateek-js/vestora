@@ -46,31 +46,20 @@ import {
   TrendingUp,
 } from 'lucide-react';
 
-export interface RebalanceDestination {
-  id: string;
-  kind: 'MUTUAL_FUND' | 'MARKET_INSTRUMENT' | 'CUSTOM_ASSET' | 'HOME_LOAN';
-  title: string;
-  subtitle: string;
-  category?: AssetCategory;
-  institution?: string;
-  currency: CurrencyCode;
-  allocatedInBase: number;
-  expectedRatePct?: number;
-  schemeCode?: number;
-  navOrPrice?: number;
-  gain30dPct?: number;
-  tenureDays?: number;
-  taxTag?: TaxTag;
-  // Home loan specifics
-  loanRatePct?: number;
-  loanInterestSaved?: number;
-  loanMonthsSaved?: number;
-}
+export type { RebalanceDestination } from '../types/rebalance';
+import { RebalanceDestination } from '../types/rebalance';
+import type { RebalanceScenario, SavedScenario } from '../types/portfolioScenario';
+import { loadScenarios, saveScenario, deleteScenario, scenarioStatus } from '../utils/portfolioScenarios';
+import { SavedScenarioPanel } from './SavedScenarioPanel';
 
 interface RebalanceTabProps {
   holdings: Holding[];
   initialSourceHoldingId?: string | null;
   prepayments: DebtPrepaymentRecord[];
+  /** Workspace kind for scenario storage (Task 9). */
+  workspace: 'sample' | 'personal';
+  /** Portfolio fingerprint the current inputs were built against. */
+  portfolioFingerprintValue: string;
   onExecuteRebalance: (payload: {
     sourceHoldingId: string;
     movedAmountInBase: number;
@@ -100,6 +89,8 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
   holdings,
   initialSourceHoldingId,
   prepayments,
+  workspace,
+  portfolioFingerprintValue,
   onExecuteRebalance,
   onClearPrepayments,
   onNavigateToOverview,
@@ -549,6 +540,58 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
     );
   }
 
+  // ---- Saved scenarios (Task 9) ----
+  const viewsStorage = typeof window !== 'undefined' ? window.localStorage : null;
+  const savedScenarios = viewsStorage
+    ? loadScenarios(viewsStorage).filter((s) => s.workspace === workspace && s.kind === 'rebalance')
+    : [];
+
+  const handleSaveRebalanceScenario = () => {
+    if (!sourceHolding || destinations.length === 0) return;
+    const name = window.prompt('Name this rebalance plan (e.g. "FD to index fund")');
+    if (name === null) return;
+    const trimmed = name.trim();
+    if (trimmed.length === 0 || trimmed.length > 80) return;
+    const storage = window.localStorage;
+    const scenario: RebalanceScenario = {
+      id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: trimmed,
+      workspace,
+      createdAt: new Date().toISOString(),
+      portfolioFingerprint: portfolioFingerprintValue,
+      kind: 'rebalance',
+      sourceHoldingId: sourceHolding.id,
+      sourceHoldingName: sourceHolding.name,
+      moveAmountInBase: moveAmountInBase,
+      destinations,
+    };
+    const result = saveScenario(storage, scenario);
+    if (!result.ok) {
+      setExecutedSummary('');
+      window.alert('Could not save this scenario — browser storage is unavailable.');
+    }
+  };
+
+  const handleOpenRebalanceScenario = (scenario: SavedScenario) => {
+    if (scenario.kind !== 'rebalance') return;
+    const status = scenarioStatus(scenario, {
+      profileId: '',
+      holdings,
+      prepayments: [],
+    });
+    if (status === 'missing-source' || status === 'overdrawn') {
+      window.alert(
+        status === 'missing-source'
+          ? `The source holding "${scenario.sourceHoldingName}" no longer exists. Update the plan against your current portfolio.`
+          : 'This plan’s destinations no longer fit the source holding’s current value. Review the split before applying.'
+      );
+      return;
+    }
+    setSourceHoldingId(scenario.sourceHoldingId);
+    setMoveAmountInBase(scenario.moveAmountInBase);
+    setDestinations(scenario.destinations);
+  };
+
   return (
     <div className="space-y-6">
       {/* Header Banner */}
@@ -576,6 +619,48 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Saved rebalance plans (Task 9) */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-2xs font-mono uppercase tracking-wider text-ink/70">Saved plans:</span>
+        <SavedScenarioPanel
+          scenarios={savedScenarios}
+          activeScenarioId={null}
+          statusOf={(s) => scenarioStatus(s, { profileId: '', holdings, prepayments: [] })}
+          onOpen={handleOpenRebalanceScenario}
+          onDelete={(id) => {
+            const storage = window.localStorage;
+            deleteScenario(storage, id);
+          }}
+          onRename={(id, name) => {
+            const storage = window.localStorage;
+            const all = loadScenarios(storage);
+            const target = all.find((s) => s.id === id);
+            if (target) saveScenario(storage, { ...target, name });
+          }}
+          onSaveCurrent={(name) => {
+            if (!sourceHolding || destinations.length === 0) {
+              return { ok: false, error: 'Pick a source and at least one destination first.' };
+            }
+            const storage = window.localStorage;
+            const scenario: RebalanceScenario = {
+              id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              name,
+              workspace,
+              createdAt: new Date().toISOString(),
+              portfolioFingerprint: portfolioFingerprintValue,
+              kind: 'rebalance',
+              sourceHoldingId: sourceHolding.id,
+              sourceHoldingName: sourceHolding.name,
+              moveAmountInBase: moveAmountInBase,
+              destinations,
+            };
+            const result = saveScenario(storage, scenario);
+            return result.ok ? { ok: true } : { ok: false, error: 'Browser storage is unavailable.' };
+          }}
+          kindLabel="Rebalance"
+        />
       </div>
 
       {/* Confirmation Notice after executing a rebalance */}
