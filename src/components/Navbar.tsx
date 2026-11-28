@@ -39,6 +39,7 @@ interface NavbarProps {
   onExportJson: () => void;
   onTriggerRestore: () => void;
   onStartTour: () => void;
+  onChangeIntent: () => void;
   maturedCount: number;
   onResetToSample: () => void;
   onOpenContact: () => void;
@@ -58,6 +59,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onExportJson,
   onTriggerRestore,
   onStartTour,
+  onChangeIntent,
   maturedCount,
   onResetToSample,
   onOpenContact,
@@ -324,6 +326,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <HelpCircle className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                         <span>Interactive Guided Tour</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          onChangeIntent();
+                        }}
+                        className="w-full px-2.5 py-1.5 text-left rounded-lg hover:bg-ink/5 text-ink transition-colors flex items-center gap-2"
+                      >
+                        <Compass className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                        <span>Change what brings you here</span>
                       </button>
 
                       <button

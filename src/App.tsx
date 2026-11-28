@@ -34,12 +34,32 @@ import {
 } from './utils/statementImport';
 import { generatePortfolioPdfReport } from './utils/pdfReport';
 import { OnboardingTour } from './components/OnboardingTour';
+import { OnboardingIntentPicker } from './components/OnboardingIntentPicker';
 import { WelcomeScreen } from './components/WelcomeScreen';
+import type { OnboardingState } from './types/onboarding';
+import { intentTarget } from './types/onboarding';
+import { loadOnboarding, pickIntent, saveOnboarding } from './utils/onboardingState';
+import type { StorageAdapter } from './utils/storageAdapter';
 import { PortfolioChatDrawer } from './components/PortfolioChatDrawer';
 import { ContactMakerModal, type ContactTopicId } from './components/ContactMaker';
 import { syncDocumentSeo } from './utils/seo';
 import { AppTab, planUrlSync, tabFromHash } from './utils/tabRouting';
 import { RotateCcw, Download, Upload, ShieldCheck, FileSpreadsheet, FileText, CheckCircle2, X } from 'lucide-react';
+
+/** Browser storage as a StorageAdapter; null when unavailable (SSR/tests). */
+function windowLocalStorage(): StorageAdapter | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Persists onboarding when storage exists; failures are silent (guidance data only). */
+function persistOnboarding(state: OnboardingState): void {
+  const storage = windowLocalStorage();
+  if (storage) saveOnboarding(storage, state);
+}
 
 export default function App() {
   // Hydrate from localStorage when this browser has a saved portfolio; sample
@@ -97,6 +117,13 @@ export default function App() {
   // Welcome import/restore: staged preview over the welcome gate. No portfolio
   // is written until the visitor explicitly applies in the dialog.
   const [welcomeImportIntent, setWelcomeImportIntent] = useState<'holdings' | 'restore' | null>(null);
+  // Task-based onboarding: intent picker shown after a successful welcome
+  // path (once per fresh entry); the choice steers the landing tab only.
+  const [onboarding, setOnboarding] = useState<OnboardingState>(() => {
+    const storage = windowLocalStorage();
+    return storage ? loadOnboarding(storage) : { version: 1, intent: null, dismissed: false, milestones: {} };
+  });
+  const [intentPickerOpen, setIntentPickerOpen] = useState(false);
   const [isContactOpen, setIsContactOpen] = useState(false);
   const [contactTopic, setContactTopic] = useState<ContactTopicId>('question');
 
@@ -395,18 +422,20 @@ export default function App() {
   // clear storage and set state, so the normal save effect writes the choice),
   // then close the welcome and start the tour. welcomeChoice is set before the
   // welcome closes so the tour's startedFromScratch prop is correct on open.
+  // First-run welcome paths: the tour no longer auto-interrupts. The intent
+  // picker is the single onboarding step; Tour stays available on demand.
   const handleChooseSample = () => {
     handleResetToSample();
     setWelcomeChoice('sample');
     setWelcomeOpen(false);
-    setIsTourOpen(true);
+    setIntentPickerOpen(true);
   };
 
   const handleChooseScratch = () => {
     handleStartBlank();
     setWelcomeChoice('scratch');
     setWelcomeOpen(false);
-    setIsTourOpen(true);
+    setIntentPickerOpen(true);
   };
 
   // Welcome import/restore: open the staged preview. The welcome choice is
@@ -420,8 +449,8 @@ export default function App() {
   };
 
   // Explicit Apply from the welcome import dialog: this is the moment the
-  // visitor's data becomes the saved portfolio. No tour auto-start — the
-  // visitor already knows what they came to do.
+  // visitor's data becomes the saved portfolio. The intent picker follows —
+  // the visitor already brought data, so no tour interruption either.
   const commitWelcomeImport = (
     importedHoldings: Holding[],
     importedPrepayments: DebtPrepaymentRecord[] | undefined,
@@ -438,11 +467,30 @@ export default function App() {
     setWelcomeChoice(null);
     setWelcomeOpen(false);
     setActiveTab('overview');
+    setIntentPickerOpen(true);
     trackEvent('welcome_portfolio_imported', {
       count: importedHoldings.length,
       strategy,
       with_prepayments: Boolean(importedPrepayments?.length),
     });
+  };
+
+  // Intent picker resolution: record the choice (or Skip = null), persist it,
+  // and land on the intent's tab. Empty portfolios still navigate — Overview
+  // (or the target tab) shows add/import guidance for empty data.
+  const handlePickIntent = (intent: OnboardingState['intent']) => {
+    const next = pickIntent(onboarding, intent);
+    setOnboarding(next);
+    persistOnboarding(next);
+    setIntentPickerOpen(false);
+    const target = intentTarget(intent);
+    setActiveTab(target);
+    trackEvent('onboarding_intent_picked', { intent: intent ?? 'skip', target });
+  };
+
+  // Change intent later from Help — reopens the picker without re-onboarding.
+  const handleReopenIntentPicker = () => {
+    setIntentPickerOpen(true);
   };
 
   // Export a portable JSON backup of the current ledger (v2: with prepayments)
@@ -595,6 +643,7 @@ export default function App() {
           setActiveTab('overview');
           setIsTourOpen(true);
         }}
+        onChangeIntent={handleReopenIntentPicker}
         maturedCount={maturedCount}
         onResetToSample={() => setIsResetConfirmOpen(true)}
         onOpenContact={() => openContact('question')}
@@ -878,6 +927,8 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <OnboardingIntentPicker open={intentPickerOpen} onPick={handlePickIntent} />
 
       <OnboardingTour
         isOpen={isTourOpen}
