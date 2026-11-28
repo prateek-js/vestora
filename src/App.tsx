@@ -35,10 +35,20 @@ import {
 import { generatePortfolioPdfReport } from './utils/pdfReport';
 import { OnboardingTour } from './components/OnboardingTour';
 import { OnboardingIntentPicker } from './components/OnboardingIntentPicker';
+import { SetupChecklist } from './components/SetupChecklist';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import type { OnboardingState } from './types/onboarding';
 import { intentTarget } from './types/onboarding';
-import { loadOnboarding, pickIntent, saveOnboarding } from './utils/onboardingState';
+import type { MilestoneId } from './types/onboarding';
+import {
+  checklistStatus,
+  completeMilestone,
+  loadOnboarding,
+  pickIntent,
+  portfolioFingerprint,
+  saveOnboarding,
+  setChecklistDismissed,
+} from './utils/onboardingState';
 import type { StorageAdapter } from './utils/storageAdapter';
 import { PortfolioChatDrawer } from './components/PortfolioChatDrawer';
 import { ContactMakerModal, type ContactTopicId } from './components/ContactMaker';
@@ -493,6 +503,53 @@ export default function App() {
     setIntentPickerOpen(true);
   };
 
+  // ---- Setup checklist (Task 3) ----
+  const activePortfolio = { profileId: currentProfileId, holdings, prepayments };
+  const checklist = checklistStatus(onboarding, activePortfolio, portfolioMode);
+
+  const updateOnboarding = (next: OnboardingState) => {
+    setOnboarding(next);
+    persistOnboarding(next);
+  };
+
+  const handleCompleteMilestone = (id: 'review' | 'insight' | 'backup') => {
+    const next = completeMilestone(
+      onboarding,
+      id,
+      portfolioFingerprint(activePortfolio),
+      new Date().toISOString()
+    );
+    updateOnboarding(next);
+  };
+
+  const handleChecklistAction = (id: MilestoneId) => {
+    switch (id) {
+      case 'holdings':
+        openValidateModal('excel');
+        break;
+      case 'review':
+        setActiveTab('overview');
+        // Review is an explicit acknowledgement of what is on screen.
+        handleCompleteMilestone('review');
+        break;
+      case 'insight':
+        // Insights section lives on Overview until Task 7 lands.
+        setActiveTab('overview');
+        handleCompleteMilestone('insight');
+        break;
+      case 'backup':
+        // The actual download happens through the normal export handler;
+        // recording occurs there on success (see handleExportPortfolio).
+        downloadPortfolioExport(buildExport(currentProfileId, holdings, { prepayments }));
+        handleCompleteMilestone('backup');
+        trackEvent('portfolio_exported', { holdings: holdings.length, from_checklist: true });
+        break;
+    }
+  };
+
+  const handleDismissChecklist = () => updateOnboarding(setChecklistDismissed(onboarding, true));
+  const handleReopenChecklist = () => updateOnboarding(setChecklistDismissed(onboarding, false));
+
   // Export a portable JSON backup of the current ledger (v2: with prepayments)
   const handleExportPortfolio = () => {
     downloadPortfolioExport(buildExport(currentProfileId, holdings, { prepayments }));
@@ -675,6 +732,17 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* First-run setup checklist: persistent, dismissible, fingerprint-aware */}
+      {portfolioMode === 'personal' && (
+        <SetupChecklist
+          status={checklist}
+          dismissed={onboarding.dismissed}
+          onDismiss={handleDismissChecklist}
+          onReopen={handleReopenChecklist}
+          onAction={handleChecklistAction}
+        />
       )}
 
       {/* Main Content Viewport */}

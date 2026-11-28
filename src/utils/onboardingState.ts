@@ -1,9 +1,10 @@
-import type { OnboardingIntent, OnboardingState } from '../types/onboarding';
+import type { MilestoneId, OnboardingIntent, OnboardingState } from '../types/onboarding';
+import type { PortfolioState } from '../types/portfolioWorkspace';
 import type { StorageAdapter, StorageResult } from './storageAdapter';
 import { tryStorageWrite } from './storageAdapter';
 
 /**
- * Onboarding preferences and (from Task 3) milestone progress. Everything is
+ * Onboarding preferences and setup-checklist progress. Everything is
  * browser-local under `vestora.onboarding.v1`. A malformed, foreign-version,
  * or unavailable record degrades to INITIAL_ONBOARDING — never a crash, and
  * never a destructive rewrite of data we failed to read.
@@ -75,4 +76,86 @@ export function saveOnboarding(storage: StorageAdapter, state: OnboardingState):
 /** Returns the state with the visitor's intent choice (null = Skip). */
 export function pickIntent(state: OnboardingState, intent: OnboardingIntent | null): OnboardingState {
   return { ...state, intent };
+}
+
+/**
+ * Canonical fingerprint of the financial content of a portfolio: holdings and
+ * prepayments keyed by ID with their stable financial fields. Detects
+ * "the portfolio changed" for milestone validity. Not a security hash — it is
+ * a local change detector and is never sent anywhere.
+ */
+export function portfolioFingerprint(state: PortfolioState): string {
+  const holdingPart = state.holdings
+    .map((h) =>
+      [
+        h.id,
+        h.name,
+        h.category,
+        h.investedAmount,
+        h.currentValue,
+        h.maturityDate ?? '',
+        h.purchaseDate,
+      ].join('|')
+    )
+    .sort()
+    .join(';');
+  const prepayPart = state.prepayments
+    .map((p) => [p.id, p.date, p.amountInBase, p.interestSaved, p.monthsSaved].join('|'))
+    .sort()
+    .join(';');
+  return `${state.holdings.length}#${holdingPart}#${state.prepayments.length}#${prepayPart}`;
+}
+
+/** Records an explicit milestone completion. 'holdings' is derived, never recorded. */
+export function completeMilestone(
+  state: OnboardingState,
+  id: Exclude<MilestoneId, 'holdings'>,
+  fingerprint: string,
+  completedAt: string
+): OnboardingState {
+  // Runtime guard: 'holdings' derives from the ledger; recording it is a bug.
+  if ((id as MilestoneId) === 'holdings') return state;
+  return {
+    ...state,
+    milestones: { ...state.milestones, [id]: { completedAt, portfolioFingerprint: fingerprint } },
+  };
+}
+
+/** Sets checklist dismissal; progress is retained either way. */
+export function setChecklistDismissed(state: OnboardingState, dismissed: boolean): OnboardingState {
+  return { ...state, dismissed };
+}
+
+export interface ChecklistStatus {
+  holdings: boolean;
+  review: boolean;
+  insight: boolean;
+  backup: boolean;
+}
+
+/**
+ * Live checklist state. 'holdings' derives from nonempty PERSONAL holdings;
+ * every recorded milestone counts only when the portfolio fingerprint still
+ * matches (a changed or replaced portfolio invalidates data-dependent
+ * progress) and the visitor is in personal mode (sample actions never
+ * complete personal milestones).
+ */
+export function checklistStatus(
+  state: OnboardingState,
+  portfolio: PortfolioState,
+  mode: 'demo' | 'personal'
+): ChecklistStatus {
+  const personalHoldings = mode === 'personal' && portfolio.holdings.length > 0;
+  const currentFp = portfolioFingerprint(portfolio);
+  const matchesCurrent = (id: MilestoneId): boolean => {
+    if (mode !== 'personal') return false;
+    const record = state.milestones[id];
+    return record !== undefined && record.portfolioFingerprint === currentFp;
+  };
+  return {
+    holdings: personalHoldings,
+    review: matchesCurrent('review'),
+    insight: matchesCurrent('insight'),
+    backup: matchesCurrent('backup'),
+  };
 }
