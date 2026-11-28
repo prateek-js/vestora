@@ -34,6 +34,10 @@ import {
   MomGrowthPoint,
 } from '../utils/portfolioMetrics';
 import { generatePortfolioPdfReport } from '../utils/pdfReport';
+import { loadViews, saveView, deleteView, sortHoldings, withCurrentValue } from '../utils/ledgerViews';
+import type { LedgerSort, LedgerView } from '../types/ledger';
+import { LedgerToolbar } from './LedgerToolbar';
+import { QuickValuationEditor } from './QuickValuationEditor';
 import {
   Clock,
   Search,
@@ -177,6 +181,8 @@ interface OverviewTabProps {
   onReturnToPersonal?: () => void;
   /** When set, file-import actions open the unified assistant instead of the legacy modal. */
   onOpenImport?: () => void;
+  /** Quick current-value edit (Task 8). Absent disables inline editing. */
+  onQuickEditValue?: (holding: Holding) => void;
 }
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({
@@ -192,9 +198,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   onOpenAddModal,
   onReturnToPersonal,
   onOpenImport,
+  onQuickEditValue,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  // Task 8: sorting and saved views
+  const [ledgerSort, setLedgerSort] = useState<LedgerSort>({ key: 'name', direction: 'asc' });
+  const [activeViewId, setActiveViewId] = useState<string | null>(null);
+  const [editingValueId, setEditingValueId] = useState<string | null>(null);
+  const viewsStorage = typeof window !== 'undefined' ? window.localStorage : null;
+  const [savedViews, setSavedViews] = useState<LedgerView[]>(() =>
+    viewsStorage ? loadViews(viewsStorage) : []
+  );
+  const visibleViews = savedViews.filter((v) => v.workspace === (portfolioMode === 'demo' ? 'sample' : 'personal'));
   const [chartViewMode, setChartViewMode] = useState<'CATEGORY' | 'BROAD'>('CATEGORY');
   const [hoveredSliceIndex, setHoveredSliceIndex] = useState<number | null>(null);
   const [trendHorizon, setTrendHorizon] = useState<'3M' | '6M' | '12M'>('12M');
@@ -460,6 +476,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       return true;
     });
   }, [holdings, searchQuery, selectedCategory]);
+
+  // Sorted view of the filtered ledger (Task 8) — a copy; canonical order untouched.
+  const sortedHoldings = useMemo(
+    () => sortHoldings(filteredHoldings, ledgerSort),
+    [filteredHoldings, ledgerSort]
+  );
 
   return (
     <div className="space-y-6">
@@ -1245,6 +1267,77 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 <option value="CASH">Savings & Cash</option>
               </select>
 
+              <LedgerToolbar
+                sort={ledgerSort}
+                views={visibleViews}
+                activeViewId={activeViewId}
+                onViewSelect={(v) => {
+                  if (v) {
+                    setSearchQuery(v.query);
+                    setSelectedCategory(v.category);
+                    setLedgerSort(v.sort);
+                    setActiveViewId(v.id);
+                  } else {
+                    setActiveViewId(null);
+                  }
+                }}
+                onViewsChanged={(next) => {
+                  // Persist the full list; keep only this workspace's slice visible.
+                  const others = savedViews.filter((v) => v.workspace !== (portfolioMode === 'demo' ? 'sample' : 'personal'));
+                  const merged = [...others, ...next];
+                  setSavedViews(merged);
+                  const storage = typeof window !== 'undefined' ? window.localStorage : null;
+                  if (storage) {
+                    try {
+                      storage.setItem('vestora.ledgerViews.v1', JSON.stringify(merged));
+                    } catch {
+                      // storage unavailable — in-memory state still works
+                    }
+                  }
+                }}
+                workspace={portfolioMode === 'demo' ? 'sample' : 'personal'}
+                currentQuery={searchQuery}
+                currentCategory={selectedCategory}
+              />
+
+              {/* Sort controls (OverviewTab-owned so they share the tab's event path) */}
+              <div
+                className="flex items-center gap-1 bg-mist border border-slate-700 rounded-lg p-0.5"
+                role="group"
+                aria-label="Sort holdings"
+              >
+                {([
+                  ['name', 'Name'],
+                  ['value', 'Current value'],
+                  ['maturity', 'Maturity'],
+                  ['gain', 'Return %'],
+                ] as [LedgerSort['key'], string][]).map(([key, label]) => {
+                  const active = ledgerSort.key === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        setLedgerSort((prev) =>
+                          prev.key === key
+                            ? { ...prev, direction: prev.direction === 'asc' ? 'desc' : 'asc' }
+                            : { key, direction: key === 'name' ? 'asc' : 'desc' }
+                        );
+                        setActiveViewId(null);
+                      }}
+                      aria-pressed={active}
+                      title={`Sort by ${label}${active ? ` (${ledgerSort.direction === 'asc' ? 'ascending' : 'descending'} — click to flip)` : ''}`}
+                      className={`px-2 py-1 text-2xs font-medium rounded-md transition-colors inline-flex items-center gap-1 ${
+                        active ? 'bg-ink text-paper' : 'text-ink/70 hover:text-ink'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      {active && <span aria-hidden="true">{ledgerSort.direction === 'asc' ? '↑' : '↓'}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
               <button
                 type="button"
                 onClick={() => exportHoldingsToExcel(holdings)}
@@ -1330,14 +1423,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-700/60">
-                    {filteredHoldings.length === 0 ? (
+                    {sortedHoldings.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="py-10 text-center text-ink/70">
                           No holdings match your search filter.
                         </td>
                       </tr>
                     ) : (
-                      filteredHoldings.map((h) => {
+                      sortedHoldings.map((h) => {
                         const valInBase = h.currentValue;
                         const invInBase = h.investedAmount;
                         const gainInBase = valInBase - invInBase;
@@ -1391,7 +1484,32 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                             </td>
 
                             <td className="py-4 px-4 text-right font-mono font-medium text-ink tabular-nums">
-                              {formatCurrency(valInBase, { showDecimals: false })}
+                              {editingValueId === h.id ? (
+                                <QuickValuationEditor
+                                  holding={h}
+                                  onSave={(updated) => {
+                                    onQuickEditValue?.(updated);
+                                    setEditingValueId(null);
+                                  }}
+                                  onCancel={() => setEditingValueId(null)}
+                                />
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingValueId(h.id)}
+                                    className="hover:underline underline-offset-2 decoration-dotted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+                                    title="Click to update the current value inline"
+                                  >
+                                    {formatCurrency(valInBase, { showDecimals: false })}
+                                  </button>
+                                  {portfolioMode === 'demo' && (
+                                    <span className="ml-1.5 text-2xs text-amber-700" title="Edits stay in the sample">
+                                      sample
+                                    </span>
+                                  )}
+                                </>
+                              )}
                             </td>
 
                             <td className="py-4 px-4 text-right font-mono tabular-nums">

@@ -1006,6 +1006,7 @@ export default function App() {
               workspace.personal ? () => handleSwitchWorkspace('personal') : undefined
             }
             onOpenImport={() => openImportAssistant('holdings', 'ledger')}
+            onQuickEditValue={(updated) => handleUpdateHolding(updated)}
           />
         )}
 
