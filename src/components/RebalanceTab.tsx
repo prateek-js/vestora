@@ -50,6 +50,8 @@ export type { RebalanceDestination } from '../types/rebalance';
 import { RebalanceDestination } from '../types/rebalance';
 import type { RebalanceScenario, SavedScenario } from '../types/portfolioScenario';
 import { loadScenarios, saveScenario, deleteScenario, scenarioStatus } from '../utils/portfolioScenarios';
+import type { FinancialPlan } from '../types/portfolioPlan';
+import { createPlanFromRebalance, reviewPlan, recordCompletedPlan } from '../utils/portfolioPlans';
 import { SavedScenarioPanel } from './SavedScenarioPanel';
 
 interface RebalanceTabProps {
@@ -67,6 +69,8 @@ interface RebalanceTabProps {
   }) => void;
   onClearPrepayments?: () => void;
   onNavigateToOverview: () => void;
+  /** Replaces the active portfolio with a recorded plan result (Task 18). */
+  onRecordedPortfolio?: (p: { profileId: string; holdings: Holding[]; prepayments: DebtPrepaymentRecord[] }) => void;
 }
 
 type DestinationExplorerTab = 'MF_API' | 'BONDS_FDS' | 'NPS_API' | 'STOCKS_ETFS' | 'HOME_LOAN';
@@ -94,6 +98,7 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
   onExecuteRebalance,
   onClearPrepayments,
   onNavigateToOverview,
+  onRecordedPortfolio,
 }) => {
   // Step 1: Source holding & break/move amount
   const [sourceHoldingId, setSourceHoldingId] = useState<string>(() => {
@@ -201,6 +206,7 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
   // Step 3: Split Allocation Cart
   const [destinations, setDestinations] = useState<RebalanceDestination[]>([]);
   const [executedSummary, setExecutedSummary] = useState<string>('');
+  const [planFeedback, setPlanFeedback] = useState<string>('');
 
   // Smart Diversification Engine state (Option 2: Hybrid Client + Open Market APIs)
   const [smartGoal, setSmartGoal] = useState<DiversificationGoal>('BALANCED');
@@ -521,6 +527,44 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
     setDestinations([]);
   };
 
+  // ---- Financial plan lifecycle (Task 18) ----
+  const handleSavePlan = () => {
+    if (!canExecute || !sourceHolding) return;
+    const plan = createPlanFromRebalance(
+      { profileId: '', holdings, prepayments: [] },
+      sourceHolding.id,
+      allocatedTotal,
+      destinations,
+      portfolioFingerprintValue,
+      workspace
+    );
+    // Plans live with the saved workspace state; the plan list mirrors them
+    // for the panel.
+    try {
+      const storage = window.localStorage;
+      const existing = JSON.parse(storage.getItem('vestora.plans.v1') ?? '[]');
+      if (!Array.isArray(existing)) throw new Error('bad');
+      storage.setItem('vestora.plans.v1', JSON.stringify([...existing, plan]));
+      setPlanFeedback(`Plan saved (draft). Vestora does not place trades — record it as a completed change when it happens.`);
+    } catch {
+      setPlanFeedback('Could not save the plan — browser storage is unavailable.');
+    }
+  };
+
+  const handleRecordCompleted = (planId: string, input: { completedDate: string; actualMoveAmount: number; actualDestinations: RebalanceDestination[] }) => {
+    const storage = window.localStorage;
+    const plans: FinancialPlan[] = JSON.parse(storage.getItem('vestora.plans.v1') ?? '[]');
+    const plan = plans.find((p) => p.id === planId);
+    if (!plan) return;
+    const reviewed = reviewPlan(plan, { profileId: '', holdings, prepayments: [] });
+    const result = recordCompletedPlan(reviewed, { profileId: '', holdings, prepayments: [] }, input);
+    // Commit the recorded portfolio through the parent's replace adapter
+    onRecordedPortfolio?.(result.portfolio);
+    const rest = plans.filter((p) => p.id !== planId);
+    storage.setItem('vestora.plans.v1', JSON.stringify([...rest, result.plan]));
+    setPlanFeedback(`Recorded: ${formatCurrency(input.actualMoveAmount, { compact: true })} from the source holding on ${input.completedDate}. Vestora does not place trades.`);
+  };
+
   if (holdings.length === 0) {
     return (
       <div className="bg-paper border border-slate-700 shadow-ink/10 shadow-sm rounded-xl p-10 text-center space-y-3">
@@ -662,6 +706,90 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
           kindLabel="Rebalance"
         />
       </div>
+
+      {/* Financial plans (Task 18): draft plans that can be recorded once completed */}
+      {(() => {
+        const storage = typeof window !== 'undefined' ? window.localStorage : null;
+        const plans: FinancialPlan[] = storage
+          ? (JSON.parse(storage.getItem('vestora.plans.v1') ?? '[]') as FinancialPlan[]).filter((p) => p.workspace === workspace)
+          : [];
+        if (plans.length === 0) return null;
+        return (
+          <div className="rounded-xl border border-slate-700 bg-paper p-4 space-y-2">
+            <div className="text-2xs font-mono uppercase tracking-wider text-ink/70">Financial plans (saved, not yet recorded)</div>
+            {plans.map((plan) => (
+              <div key={plan.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-slate-700 bg-mist px-3 py-2">
+                <div className="min-w-0 text-xs">
+                  <div className="font-semibold text-ink">
+                    {plan.kind === 'reinvest' ? 'Reinvest' : 'Rebalance'} · {formatCurrency(plan.moveAmount, { compact: true })}
+                    {plan.status === 'recorded' && <span className="ml-2 text-emerald-700 font-medium">Recorded</span>}
+                    {plan.status === 'reviewed' && <span className="ml-2 text-amber-700 font-medium">Reviewed</span>}
+                  </div>
+                  <div className="text-2xs text-ink/60 mt-0.5">
+                    Created {new Date(plan.createdAt).toLocaleDateString()} · {plan.destinations.length} destination{plan.destinations.length === 1 ? '' : 's'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {plan.status !== 'recorded' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const date = window.prompt('When did this change actually happen? (YYYY-MM-DD)');
+                        if (!date) return;
+                        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                          window.alert('Enter the date as YYYY-MM-DD.');
+                          return;
+                        }
+                        const amount = window.prompt(`Actual amount moved? (planned ${plan.moveAmount})`, String(plan.moveAmount));
+                        if (amount === null) return;
+                        const actual = Number(amount);
+                        if (!Number.isFinite(actual) || actual < 0) {
+                          window.alert('Enter a valid non-negative amount.');
+                          return;
+                        }
+                        // Destination split follows the plan's proportions; the visitor confirmed the total.
+                        const ratio = plan.moveAmount > 0 ? actual / plan.moveAmount : 0;
+                        const actualDestinations = plan.destinations.map((d) => ({
+                          ...d,
+                          allocatedInBase: Number((d.allocatedInBase * ratio).toFixed(2)),
+                        }));
+                        try {
+                          handleRecordCompleted(plan.id, { completedDate: date, actualMoveAmount: actual, actualDestinations });
+                        } catch (err) {
+                          window.alert(err instanceof Error ? err.message : 'Could not record this plan.');
+                        }
+                      }}
+                      className="px-3 py-1.5 text-2xs font-semibold text-ink bg-paper border border-slate-700 hover:border-emerald-500/60 rounded-lg transition-colors"
+                    >
+                      Record completed change…
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rest = plans.filter((p) => p.id !== plan.id);
+                      window.localStorage.setItem('vestora.plans.v1', JSON.stringify(rest));
+                      setPlanFeedback('');
+                    }}
+                    aria-label={`Delete plan`}
+                    className="p-1.5 text-ink/60 hover:text-rose-600 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+
+      {/* Plan lifecycle feedback (Task 18) */}
+      {planFeedback && (
+        <div className="px-4 py-3 rounded-xl bg-mist border border-slate-700 text-xs text-ink flex items-start gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+          <span>{planFeedback}</span>
+        </div>
+      )}
 
       {/* Confirmation Notice after executing a rebalance */}
       {executedSummary && (
@@ -2292,22 +2420,37 @@ export const RebalanceTab: React.FC<RebalanceTabProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                {isOverAllocated && (
-                  <span className="text-2xs text-rose-700 font-medium">
-                    Allocated exceeds staged source amount by{' '}
-                    {formatCurrency(allocatedTotal - moveAmountInBase, { compact: true })}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  disabled={!canExecute}
-                  onClick={handleConfirmExecute}
-                  className="px-5 py-2.5 text-xs font-semibold text-paper bg-ink hover:bg-ink/90 disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shadow-sm shadow-ink/10"
-                >
-                  <span>Execute Rebalance &amp; Update Portfolio</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+              <div className="flex flex-col items-end gap-2">
+                <div className="flex items-center gap-3">
+                  {isOverAllocated && (
+                    <span className="text-2xs text-rose-700 font-medium">
+                      Allocated exceeds staged source amount by{' '}
+                      {formatCurrency(allocatedTotal - moveAmountInBase, { compact: true })}
+                    </span>
+                  )}
+                  {/* Save plan (Task 18): exploration without touching holdings */}
+                  <button
+                    type="button"
+                    disabled={!canExecute}
+                    onClick={handleSavePlan}
+                    className="px-4 py-2.5 text-xs font-semibold text-ink bg-paper border border-slate-700 hover:border-ink/40 disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap"
+                  >
+                    <span>Save plan</span>
+                  </button>
+                  {/* Legacy immediate execute — kept as the explicit "it happened" shortcut */}
+                  <button
+                    type="button"
+                    disabled={!canExecute}
+                    onClick={handleConfirmExecute}
+                    className="px-5 py-2.5 text-xs font-semibold text-paper bg-ink hover:bg-ink/90 disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shadow-sm shadow-ink/10"
+                  >
+                    <span>Apply Now &amp; Update Portfolio</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <span className="text-2xs text-ink/60 text-right">
+                  Save plan keeps your ledger untouched — record it later as a completed change.
+                </span>
               </div>
             </div>
           </div>

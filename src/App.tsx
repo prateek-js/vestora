@@ -1098,6 +1098,11 @@ export default function App() {
             onExecuteRebalance={handleExecuteRebalance}
             onClearPrepayments={() => setPrepayments([])}
             onNavigateToOverview={() => setActiveTab('overview')}
+            onRecordedPortfolio={(recorded) => {
+              recordBeforeMutation('Record completed plan');
+              mutateActive(() => recorded);
+              setActiveTab('overview');
+            }}
           />
         )}
 
