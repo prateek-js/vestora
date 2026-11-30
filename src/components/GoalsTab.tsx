@@ -1,21 +1,36 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus, Target } from 'lucide-react';
 import type { Goal, GoalsState } from '../types/goals.ts';
 import type { Holding } from '../types/wealth.ts';
 import type { GoalInput } from '../utils/goalState.ts';
 import { summarizeGoal, type GoalSummary } from '../utils/goalSummary.ts';
+import type { LiveMarketBenchmarks, SmartDiversificationPreferences } from '../utils/smartDiversification.ts';
+import type { MoveConflict, GoalRebalanceResult } from '../utils/goalRebalance.ts';
 import { GoalCard } from './GoalCard';
 import { GoalForm } from './GoalForm';
+import { GoalProjectionChart } from './GoalProjectionChart';
+import { GoalRebalancePanel } from './GoalRebalancePanel';
 
 interface GoalsTabProps {
   goals: GoalsState;
   holdings: Holding[];
   today: string;
+  /** Preferences shared by every goal rebalance run (tax slab, home loan). */
+  rebalancePrefs: Omit<SmartDiversificationPreferences, 'goal' | 'targetMix' | 'targetLabel'>;
+  benchmarks: LiveMarketBenchmarks | null;
+  conflicts: MoveConflict[];
+  /** Results cache from App so runs survive re-renders. */
+  rebalanceResults: Record<string, GoalRebalanceResult>;
   onAdd: (input: GoalInput) => void;
   onUpdate: (id: string, input: GoalInput) => void;
   onDelete: (id: string) => void;
   /** Opens the per-goal rebalance panel. */
   onRebalance: (goalId: string) => void;
+  /** Hands a plan to the whole-portfolio Rebalance tab. */
+  onOpenPlanInRebalance: (goalId: string) => void;
+  /** Which projection view is selected ('portfolio' or one goal id). */
+  projectionView: 'portfolio' | { goalId: string };
+  onProjectionViewChange: (view: 'portfolio' | { goalId: string }) => void;
 }
 
 type DialogState =
@@ -32,17 +47,31 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
   goals,
   holdings,
   today,
+  rebalancePrefs,
+  benchmarks,
+  conflicts,
+  rebalanceResults,
   onAdd,
   onUpdate,
   onDelete,
   onRebalance,
+  onOpenPlanInRebalance,
+  projectionView,
+  onProjectionViewChange,
 }) => {
   const [dialog, setDialog] = useState<DialogState>({ kind: 'closed' });
+  const [openRebalanceGoalId, setOpenRebalanceGoalId] = useState<string | null>(null);
 
   const summaries: { goal: Goal; summary: GoalSummary }[] = goals.goals.map((g) => ({
     goal: g,
     summary: summarizeGoal(g, holdings, goals.allocations, today),
   }));
+
+  const goalNames = useMemo(
+    () => Object.fromEntries(goals.goals.map((g) => [g.id, g.name])),
+    [goals.goals]
+  );
+  const openRebalanceGoal = openRebalanceGoalId ? goals.goals.find((g) => g.id === openRebalanceGoalId) ?? null : null;
 
   return (
     <section aria-label="Goal-based planning" className="space-y-4">
@@ -94,7 +123,10 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
               summary={summary}
               onEdit={() => setDialog({ kind: 'edit', goal })}
               onDelete={() => setDialog({ kind: 'delete', goal })}
-              onRebalance={() => onRebalance(goal.id)}
+              onRebalance={() => {
+                setOpenRebalanceGoalId(goal.id);
+                onRebalance(goal.id);
+              }}
             />
           ))}
         </div>
@@ -103,6 +135,65 @@ export const GoalsTab: React.FC<GoalsTabProps> = ({
       <p className="text-2xs text-ink/60">
         Estimates use assumed returns by asset type. They are not promises.
       </p>
+
+      {summaries.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Projection view">
+            <span className="text-2xs font-medium text-ink/70">Projection:</span>
+            <button
+              type="button"
+              onClick={() => onProjectionViewChange('portfolio')}
+              aria-pressed={projectionView === 'portfolio'}
+              className={`px-2.5 py-1 text-2xs font-mono font-semibold rounded-md transition-colors ${
+                projectionView === 'portfolio' ? 'bg-ink text-paper' : 'text-ink/70 hover:text-ink'
+              }`}
+            >
+              Whole portfolio
+            </button>
+            {summaries
+              .filter(({ summary }) => summary.state === 'ACTIVE')
+              .map(({ goal }) => (
+                <button
+                  key={goal.id}
+                  type="button"
+                  onClick={() => onProjectionViewChange({ goalId: goal.id })}
+                  aria-pressed={
+                    projectionView !== 'portfolio' && projectionView.goalId === goal.id
+                  }
+                  className={`px-2.5 py-1 text-2xs font-mono font-semibold rounded-md transition-colors max-w-[10rem] truncate ${
+                    projectionView !== 'portfolio' && projectionView.goalId === goal.id
+                      ? 'bg-ink text-paper'
+                      : 'text-ink/70 hover:text-ink'
+                  }`}
+                >
+                  {goal.name}
+                </button>
+              ))}
+          </div>
+          <GoalProjectionChart
+            holdings={holdings}
+            goals={goals}
+            today={today}
+            generalPreset="BALANCED"
+            view={projectionView}
+          />
+        </div>
+      )}
+
+      {openRebalanceGoal && (
+        <GoalRebalancePanel
+          goal={openRebalanceGoal}
+          holdings={holdings}
+          allocations={goals.allocations}
+          today={today}
+          prefs={rebalancePrefs}
+          benchmarks={benchmarks}
+          conflicts={conflicts}
+          goalNames={goalNames}
+          onClose={() => setOpenRebalanceGoalId(null)}
+          onOpenPlan={() => onOpenPlanInRebalance(openRebalanceGoal.id)}
+        />
+      )}
 
       {dialog.kind === 'add' && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" role="presentation">

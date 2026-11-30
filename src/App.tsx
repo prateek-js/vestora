@@ -45,6 +45,7 @@ import { buildExport, downloadPortfolioExport, parsePortfolioExport } from './ut
 import type { GoalsState } from './types/goals.ts';
 import { EMPTY_GOALS, addGoal, deleteGoal, pruneHoldings, setHoldingSplits, updateGoal, type GoalInput } from './utils/goalState.ts';
 import { loadGoals, saveGoals } from './utils/goalStorage.ts';
+import { findMoveConflicts, goalRebalance } from './utils/goalRebalance.ts';
 import { GoalsTab } from './components/GoalsTab';
 import {
   exportHoldingsToCsv,
@@ -353,6 +354,32 @@ export default function App() {
   const handleRebalanceGoal = (goalId: string) => {
     setGoalRebalanceId(goalId);
   };
+  const handleOpenGoalPlanInRebalance = (goalId: string) => {
+    setActiveTab('rebalance');
+    void goalId;
+  };
+
+  // Per-goal rebalance runs and move conflicts, computed lazily on the Goals tab.
+  const goalRebalanceResults = useMemo(() => {
+    const results: Record<string, import('./utils/goalRebalance.ts').GoalRebalanceResult> = {};
+    for (const g of goals.goals) {
+      results[g.id] = goalRebalance(g, holdings, goals.allocations, new Date().toISOString().slice(0, 10), {
+        taxSlabPct: 30,
+        hasHomeLoan: false,
+        homeLoanRatePct: 0,
+        homeLoanPrincipal: 0,
+        homeLoanYearsLeft: 0,
+      }, null);
+    }
+    return results;
+  }, [goals, holdings]);
+
+  const goalConflicts = useMemo(
+    () => findMoveConflicts(goals.goals, goals.allocations, goalRebalanceResults),
+    [goals, goalRebalanceResults]
+  );
+
+  const [goalProjectionView, setGoalProjectionView] = useState<'portfolio' | { goalId: string }>('portfolio');
 
   // Persist the whole workspace to browser localStorage; never sent to any
   // backend server. Paused while the first-run welcome is up, so no slot is
@@ -1164,10 +1191,23 @@ export default function App() {
             goals={goals}
             holdings={holdings}
             today={new Date().toISOString().slice(0, 10)}
+            rebalancePrefs={{
+              taxSlabPct: 30,
+              hasHomeLoan: false,
+              homeLoanRatePct: 0,
+              homeLoanPrincipal: 0,
+              homeLoanYearsLeft: 0,
+            }}
+            benchmarks={null}
+            conflicts={goalConflicts}
+            rebalanceResults={goalRebalanceResults}
             onAdd={handleAddGoal}
             onUpdate={handleUpdateGoal}
             onDelete={handleDeleteGoal}
             onRebalance={handleRebalanceGoal}
+            onOpenPlanInRebalance={handleOpenGoalPlanInRebalance}
+            projectionView={goalProjectionView}
+            onProjectionViewChange={setGoalProjectionView}
           />
         )}
         {activeTab === 'rebalance' && (
