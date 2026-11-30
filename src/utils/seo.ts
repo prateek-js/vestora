@@ -1,4 +1,4 @@
-export type SeoViewKey = 'home' | 'overview' | 'rebalance' | 'radar' | 'tax' | 'simulator';
+export type SeoViewKey = 'home' | 'overview' | 'goals' | 'rebalance' | 'radar' | 'tax' | 'simulator';
 
 interface SeoMetaConfig {
   title: string;
@@ -15,6 +15,11 @@ const VIEW_SEO: Record<SeoViewKey, SeoMetaConfig> = {
     title: 'Portfolio Overview – Vestora Wealth',
     description:
       'Track Mutual Funds, FDs, Demat Stocks, SGBs, EPF, NPS & active loans in one private on-device dashboard with Excel/CSV import.',
+  },
+  goals: {
+    title: 'Goal-Based Planning – Vestora Wealth',
+    description:
+      'Set savings goals with target amounts, deadlines and risk, then track funded progress and goal-based rebalancing — private and on-device.',
   },
   rebalance: {
     title: 'Smart Rebalance & Market Explorer – Vestora Wealth',

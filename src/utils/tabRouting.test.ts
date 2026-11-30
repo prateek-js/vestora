@@ -34,3 +34,17 @@ test('a tab already in the URL needs no rewrite', () => {
 test('a tab opened from a bare URL gets its hash', () => {
   assert.deepEqual(planUrlSync('radar', ''), { seoView: 'radar', nextHash: '#radar' });
 });
+
+test('the goals tab parses from its hash', () => {
+  assert.equal(tabFromHash('#goals'), 'goals');
+  assert.equal(tabFromHash('#GOALS'), 'goals');
+});
+
+test('the goals tab syncs its URL and SEO view', () => {
+  assert.deepEqual(planUrlSync('goals', ''), { seoView: 'goals', nextHash: '#goals' });
+  assert.deepEqual(planUrlSync('goals', '#goals'), { seoView: 'goals', nextHash: null });
+});
+
+test('unknown hashes still land on Overview', () => {
+  assert.equal(tabFromHash('#nonsense'), 'overview');
+});

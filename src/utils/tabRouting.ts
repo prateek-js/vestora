@@ -1,9 +1,10 @@
 import type { SeoViewKey } from './seo.ts';
 
-export type AppTab = 'overview' | 'rebalance' | 'radar' | 'tax' | 'simulator';
+export type AppTab = 'overview' | 'goals' | 'rebalance' | 'radar' | 'tax' | 'simulator';
 
 const HASH_TO_TAB: Record<string, AppTab> = {
   '#overview': 'overview',
+  '#goals': 'goals',
   '#rebalance': 'rebalance',
   '#radar': 'radar',
   '#tax': 'tax',

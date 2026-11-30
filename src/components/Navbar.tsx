@@ -23,6 +23,7 @@ import {
 
 const TAB_NAMES: Record<AppTab, string> = {
   overview: 'Overview & Ledger',
+  goals: 'Goal-Based Planning',
   rebalance: 'Rebalance & Market',
   radar: 'Maturity Radar',
   tax: 'Tax & Diversification',
@@ -133,6 +134,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               Overview
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabChange('goals')}
+              className={`px-3 py-1.5 text-xs lg:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'goals'
+                  ? 'bg-ink text-paper'
+                  : 'text-ink/70 hover:text-ink hover:bg-ink/10'
+              }`}
+            >
+              Goals
             </button>
             <button
               type="button"
@@ -442,6 +454,15 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             Overview
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange('goals')}
+            className={`py-1 px-2 rounded font-medium ${
+              activeTab === 'goals' ? 'text-emerald-700 font-semibold' : 'text-ink/70'
+            }`}
+          >
+            Goals
           </button>
           <button
             type="button"

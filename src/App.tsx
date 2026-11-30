@@ -42,6 +42,10 @@ import { isoFromToday, todayIso, withDerivedMaturity } from './utils/maturity';
 import { trackEvent } from './utils/analytics';
 import { NavRefreshModal } from './components/NavRefreshModal';
 import { buildExport, downloadPortfolioExport, parsePortfolioExport } from './utils/backupRestore';
+import type { GoalsState } from './types/goals.ts';
+import { EMPTY_GOALS, addGoal, deleteGoal, pruneHoldings, updateGoal, type GoalInput } from './utils/goalState.ts';
+import { loadGoals, saveGoals } from './utils/goalStorage.ts';
+import { GoalsTab } from './components/GoalsTab';
 import {
   exportHoldingsToCsv,
   exportHoldingsToExcel,
@@ -155,6 +159,7 @@ export default function App() {
   const prepayments = (workspace.active === 'sample' ? workspace.sample?.prepayments : workspace.personal?.prepayments) ?? [];
   const currentProfileId = (workspace.active === 'sample' ? workspace.sample?.profileId : workspace.personal?.profileId) ?? 'custom';
   const [rebalanceSourceId, setRebalanceSourceId] = useState<string | null>(null);
+  const [goalRebalanceId, setGoalRebalanceId] = useState<string | null>(null);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [restoreError, setRestoreError] = useState('');
   const [restoreNotice, setRestoreNotice] = useState('');
@@ -172,6 +177,14 @@ export default function App() {
     return storage ? loadOnboarding(storage) : { version: 1, intent: null, dismissed: false, milestones: {} };
   });
   const [intentPickerOpen, setIntentPickerOpen] = useState(false);
+  // Goal-based planning (spec 2026-11-30): per-workspace goals under
+  // `vestora.goals.v1`. Empty until the visitor adds goals — everything in
+  // the app works unchanged without them.
+  const [goals, setGoals] = useState<GoalsState>(() => {
+    const storage = windowLocalStorageAdapter();
+    return storage ? loadGoals(storage, initial.workspace.active) : EMPTY_GOALS;
+  });
+  const [goalsSaveError, setGoalsSaveError] = useState(false);
   // Demo-to-app handoff (Task 4): staged by the demo in sessionStorage; read
   // on boot (and after refresh at the confirmation) before ordinary flow.
   const [handoffRecord, setHandoffRecord] = useState<HandoffRecord | null>(() => {
@@ -324,6 +337,23 @@ export default function App() {
     mutateActive((p) => ({ ...p, profileId: id }));
   };
 
+  // Goal handlers: fixed-enum analytics only — no goal names, amounts or ids.
+  const handleAddGoal = (input: GoalInput) => {
+    setGoals((prev) => addGoal(prev, input, new Date().toISOString().slice(0, 10), `g-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`));
+    trackEvent('goal_added');
+  };
+  const handleUpdateGoal = (id: string, input: GoalInput) => {
+    setGoals((prev) => updateGoal(prev, id, input, new Date().toISOString().slice(0, 10)));
+    trackEvent('goal_updated');
+  };
+  const handleDeleteGoal = (id: string) => {
+    setGoals((prev) => deleteGoal(prev, id));
+    trackEvent('goal_deleted');
+  };
+  const handleRebalanceGoal = (goalId: string) => {
+    setGoalRebalanceId(goalId);
+  };
+
   // Persist the whole workspace to browser localStorage; never sent to any
   // backend server. Paused while the first-run welcome is up, so no slot is
   // written before the visitor picks a path. (Mutations also persist inline;
@@ -333,6 +363,28 @@ export default function App() {
     const storage = windowLocalStorageAdapter();
     if (storage) saveWorkspace(storage, workspace);
   }, [welcomeOpen, workspace]);
+
+  // Goals: reload when the workspace slot changes (sample and personal never
+  // share goals), prune links whose holdings vanished, persist on change.
+  // A failed save surfaces a warning banner; the in-memory state stays usable.
+  useEffect(() => {
+    const storage = windowLocalStorageAdapter();
+    if (storage) setGoals(loadGoals(storage, workspace.active));
+  }, [workspace.active]);
+
+  useEffect(() => {
+    const liveIds = holdings.map((h) => h.id);
+    setGoals((prev) => pruneHoldings(prev, liveIds));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [holdings]);
+
+  useEffect(() => {
+    if (welcomeOpen) return;
+    const storage = windowLocalStorageAdapter();
+    if (!storage) return;
+    const result = saveGoals(storage, workspace.active, goals);
+    setGoalsSaveError(!result.ok);
+  }, [welcomeOpen, workspace.active, goals]);
 
   const currentProfile =
     DEMO_PROFILES.find((p) => p.id === currentProfileId) ?? DEMO_PROFILES[0];
@@ -710,7 +762,7 @@ export default function App() {
       case 'backup':
         // The actual download happens through the normal export handler;
         // recording occurs there on success (see handleExportPortfolio).
-        downloadPortfolioExport(buildExport(currentProfileId, holdings, { prepayments }));
+        downloadPortfolioExport(buildExport(currentProfileId, holdings, { prepayments, goals }));
         handleCompleteMilestone('backup');
         trackEvent('portfolio_exported', { holdings: holdings.length, from_checklist: true });
         break;
@@ -802,9 +854,9 @@ export default function App() {
     });
   };
 
-  // Export a portable JSON backup of the current ledger (v2: with prepayments)
+  // Export a portable JSON backup of the current ledger (v2: with prepayments and goals)
   const handleExportPortfolio = () => {
-    downloadPortfolioExport(buildExport(currentProfileId, holdings, { prepayments }));
+    downloadPortfolioExport(buildExport(currentProfileId, holdings, { prepayments, goals }));
     trackEvent('portfolio_exported', { holdings: holdings.length });
   };
 
@@ -875,6 +927,9 @@ export default function App() {
         setHoldings(result.holdings);
         // v2 backups carry recorded prepayments; keep them with the holdings.
         setPrepayments(result.prepayments ?? []);
+        // Goals are optional in backups; absent or invalid ones leave the
+        // current goals untouched for this workspace.
+        if (result.goals) setGoals(result.goals);
         setCurrentProfileId('custom');
         setPortfolioMode('personal');
         setActiveTab('overview');
@@ -1095,6 +1150,17 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'goals' && (
+          <GoalsTab
+            goals={goals}
+            holdings={holdings}
+            today={new Date().toISOString().slice(0, 10)}
+            onAdd={handleAddGoal}
+            onUpdate={handleUpdateGoal}
+            onDelete={handleDeleteGoal}
+            onRebalance={handleRebalanceGoal}
+          />
+        )}
         {activeTab === 'rebalance' && (
           <RebalanceTab
             holdings={holdings}
