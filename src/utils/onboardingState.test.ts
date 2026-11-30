@@ -7,6 +7,7 @@ import {
   checklistStatus,
   completeMilestone,
   loadOnboarding,
+  markGoalsStepSeen,
   pickIntent,
   saveOnboarding,
   setChecklistDismissed,
@@ -172,4 +173,26 @@ test('storage failure on milestone save reports failure without crashing', () =>
   const state = completeMilestone(INITIAL_ONBOARDING, 'review', 'fp', 'T0');
   const result = saveOnboarding(storageAlwaysFailing('quota'), state);
   assert.equal(result.ok, false);
+});
+
+test('markGoalsStepSeen sets the flag and keeps the other fields', () => {
+  const state = pickIntent(INITIAL_ONBOARDING, 'track');
+  const next = markGoalsStepSeen(state);
+  assert.equal(next.goalsStepSeen, true);
+  assert.equal(next.intent, 'track');
+});
+
+test('a stored record without goalsStepSeen still loads', () => {
+  const storage = memoryStorage();
+  const legacy = { version: 1, intent: null, dismissed: false, milestones: {} };
+  storage.setItem(KEY, JSON.stringify(legacy));
+  const loaded = loadOnboarding(storage);
+  assert.equal(loaded.goalsStepSeen, undefined);
+});
+
+test('goalsStepSeen round-trips through storage', () => {
+  const storage = memoryStorage();
+  const state = markGoalsStepSeen(INITIAL_ONBOARDING);
+  saveOnboarding(storage, state);
+  assert.equal(loadOnboarding(storage).goalsStepSeen, true);
 });

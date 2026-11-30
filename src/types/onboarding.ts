@@ -22,6 +22,8 @@ export interface OnboardingState {
   milestones: Partial<Record<MilestoneId, MilestoneRecord>>;
   /** Task 7: fingerprint of the portfolio whose first insight was shown. */
   firstInsightSeenFingerprint?: string;
+  /** Goal-based planning: the optional goals onboarding step was shown once. */
+  goalsStepSeen?: boolean;
 }
 
 /** Where each intent lands in the app. null (Skip) means Overview. */

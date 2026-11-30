@@ -57,12 +57,15 @@ function parseOnboarding(raw: string | null): OnboardingState | null {
   // Task 7: optional insight-seen fingerprint; tolerate records from before it existed.
   const firstInsightSeenFingerprint =
     typeof rec.firstInsightSeenFingerprint === 'string' ? rec.firstInsightSeenFingerprint : undefined;
+  // Goal-based planning: optional shown-flag; tolerate records from before it existed.
+  const goalsStepSeen = rec.goalsStepSeen === true ? true : undefined;
   return {
     version: 1,
     intent,
     dismissed: rec.dismissed,
     milestones: rec.milestones,
     ...(firstInsightSeenFingerprint !== undefined ? { firstInsightSeenFingerprint } : {}),
+    ...(goalsStepSeen !== undefined ? { goalsStepSeen } : {}),
   };
 }
 
@@ -138,6 +141,11 @@ export function setChecklistDismissed(state: OnboardingState, dismissed: boolean
 /** Marks the first insight as shown for a specific portfolio fingerprint. */
 export function markFirstInsightSeen(state: OnboardingState, fingerprint: string): OnboardingState {
   return { ...state, firstInsightSeenFingerprint: fingerprint };
+}
+
+/** Marks the optional goals onboarding step as shown (never shown again). */
+export function markGoalsStepSeen(state: OnboardingState): OnboardingState {
+  return { ...state, goalsStepSeen: true };
 }
 
 export interface ChecklistStatus {

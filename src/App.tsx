@@ -43,10 +43,11 @@ import { trackEvent } from './utils/analytics';
 import { NavRefreshModal } from './components/NavRefreshModal';
 import { buildExport, downloadPortfolioExport, parsePortfolioExport } from './utils/backupRestore';
 import type { GoalsState } from './types/goals.ts';
-import { EMPTY_GOALS, addGoal, deleteGoal, pruneHoldings, setHoldingSplits, updateGoal, type GoalInput } from './utils/goalState.ts';
+import { EMPTY_GOALS, addGoal, assignAllToGoal, deleteGoal, pruneHoldings, setHoldingSplits, updateGoal, type GoalInput } from './utils/goalState.ts';
 import { loadGoals, saveGoals } from './utils/goalStorage.ts';
 import { findMoveConflicts, goalRebalance } from './utils/goalRebalance.ts';
 import { GoalsTab } from './components/GoalsTab';
+import { OnboardingGoalsStep } from './components/OnboardingGoalsStep';
 import {
   exportHoldingsToCsv,
   exportHoldingsToExcel,
@@ -68,6 +69,7 @@ import {
   completeMilestone,
   loadOnboarding,
   markFirstInsightSeen,
+  markGoalsStepSeen,
   pickIntent,
   portfolioFingerprint,
   saveOnboarding,
@@ -734,6 +736,37 @@ export default function App() {
     const target = intentTarget(intent);
     setActiveTab(target);
     trackEvent('onboarding_intent_picked', { intent: intent ?? 'skip', target });
+    // Optional goals step: once per fresh entry, only when no goals exist yet.
+    if (!next.goalsStepSeen && goals.goals.length === 0) {
+      setGoalsStepOpen(true);
+    }
+  };
+
+  const [goalsStepOpen, setGoalsStepOpen] = useState(false);
+
+  const handleGoalsStepSubmit = (inputs: GoalInput[], assignAll: boolean) => {
+    const today = new Date().toISOString().slice(0, 10);
+    let state = goals;
+    for (const input of inputs) {
+      state = addGoal(state, input, today, `g-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    }
+    const added = state.goals.slice(goals.goals.length);
+    if (assignAll && added.length === 1 && holdings.length > 0) {
+      state = assignAllToGoal(state, added[0].id, holdings.map((h) => h.id));
+    }
+    setGoals(state);
+    const marked = markGoalsStepSeen(onboarding);
+    setOnboarding(marked);
+    persistOnboarding(marked);
+    setGoalsStepOpen(false);
+    trackEvent('goal_added');
+  };
+
+  const handleGoalsStepSkip = () => {
+    const marked = markGoalsStepSeen(onboarding);
+    setOnboarding(marked);
+    persistOnboarding(marked);
+    setGoalsStepOpen(false);
   };
 
   // Change intent later from Help — reopens the picker without re-onboarding.
@@ -1465,6 +1498,12 @@ export default function App() {
       )}
 
       <OnboardingIntentPicker open={intentPickerOpen} onPick={handlePickIntent} />
+      <OnboardingGoalsStep
+        open={goalsStepOpen}
+        hasHoldings={holdings.length > 0}
+        onSubmit={handleGoalsStepSubmit}
+        onSkip={handleGoalsStepSkip}
+      />
 
       <PortfolioHistoryModal
         isOpen={isHistoryOpen}
