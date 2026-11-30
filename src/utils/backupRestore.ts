@@ -1,6 +1,9 @@
 import { CurrencyCode, DebtPrepaymentRecord, Holding } from '../types/wealth';
+import type { GoalsState } from '../types/goals.ts';
 import { withDerivedMaturity } from './maturity';
 import { renormaliseHolding, renormalisePrepayment } from './portfolioStorage';
+import { parseGoalsState } from './goalStorage.ts';
+import { pruneHoldings } from './goalState.ts';
 
 /**
  * Portable JSON snapshot of the ledger. Vestora's only database is this
@@ -20,14 +23,18 @@ export interface PortfolioExport {
   holdings: Holding[];
   /** Version 2: recorded home-loan prepayment history, so a backup is complete. */
   prepayments?: DebtPrepaymentRecord[];
+  /** Optional: goal definitions and holding links. Omitted when there are none. */
+  goals?: GoalsState;
 }
 
 export function buildExport(
   profileId: string,
   holdings: Holding[],
-  extras?: { prepayments?: DebtPrepaymentRecord[] }
+  extras?: { prepayments?: DebtPrepaymentRecord[]; goals?: GoalsState }
 ): PortfolioExport {
   const prepayments = extras?.prepayments ?? [];
+  const goals = extras?.goals;
+  const hasGoals = Boolean(goals && goals.goals.length > 0);
   return {
     app: 'vestora',
     version: EXPORT_VERSION,
@@ -35,6 +42,7 @@ export function buildExport(
     profileId,
     holdings,
     ...(prepayments.length > 0 ? { prepayments } : {}),
+    ...(hasGoals ? { goals } : {}),
   };
 }
 
@@ -54,6 +62,8 @@ export interface RestoreResult {
   holdings: Holding[];
   /** Version-2 backups only; version-1 restores leave this undefined. */
   prepayments?: DebtPrepaymentRecord[];
+  /** Goals from the backup, pruned to restored holding ids; undefined when absent/invalid. */
+  goals?: GoalsState;
 }
 
 /**
@@ -109,5 +119,15 @@ export function parsePortfolioExport(jsonText: string): RestoreResult {
     ...(prepayments && prepayments.length > 0
       ? { prepayments: prepayments.map(renormalisePrepayment) }
       : {}),
+    // Goals are optional and strict: invalid or absent fields leave holdings
+    // restorable. Splits naming holding ids absent from this backup are pruned.
+    ...(data.goals !== undefined ? { goals: restoreGoals(data.goals, holdings) } : {}),
   };
+}
+
+function restoreGoals(raw: GoalsState, holdings: Holding[]): GoalsState | undefined {
+  const parsed = parseGoalsState(raw);
+  if (!parsed) return undefined;
+  const pruned = pruneHoldings(parsed, holdings.map((h) => h.id));
+  return pruned.goals.length > 0 ? pruned : undefined;
 }
