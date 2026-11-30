@@ -1,24 +1,85 @@
 import posthog from 'posthog-js';
 
-const POSTHOG_TOKEN = import.meta.env.VITE_POSTHOG_TOKEN as string | undefined;
-const POSTHOG_HOST = import.meta.env.VITE_POSTHOG_HOST as string | undefined;
+const POSTHOG_TOKEN: string | undefined =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? (import.meta.env.VITE_POSTHOG_TOKEN as string | undefined)
+    : undefined;
+const POSTHOG_HOST: string | undefined =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? (import.meta.env.VITE_POSTHOG_HOST as string | undefined)
+    : undefined;
 let initialized = false;
 
+const REGION_HOSTS: Record<string, string> = {
+  us: 'https://us.i.posthog.com',
+  'us cloud': 'https://us.i.posthog.com',
+  'us-cloud': 'https://us.i.posthog.com',
+  eu: 'https://eu.i.posthog.com',
+  'eu cloud': 'https://eu.i.posthog.com',
+  'eu-cloud': 'https://eu.i.posthog.com',
+};
+
+/**
+ * Normalizes `VITE_POSTHOG_HOST` into a valid ingestion URL.
+ * Guards against region display names (e.g. "US Cloud", "EU Cloud") that
+ * otherwise cause browser requests to hit invalid relative paths.
+ */
+export function resolvePostHogHost(rawHost: string | undefined): string | undefined {
+  if (!rawHost) return undefined;
+  const trimmed = rawHost.trim();
+  if (!trimmed) return undefined;
+
+  const mapped = REGION_HOSTS[trimmed.toLowerCase()];
+  if (mapped) return mapped;
+
+  if (trimmed.startsWith('/')) {
+    return trimmed.replace(/\/+$/, '') || '/';
+  }
+
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : /^[^\s/]+\.[^\s/]+/.test(trimmed)
+      ? `https://${trimmed}`
+      : null;
+
+  if (!candidate) return undefined;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return undefined;
+    return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+  } catch {
+    return undefined;
+  }
+}
+
 export function initAnalytics(): void {
-  if (!POSTHOG_TOKEN || !POSTHOG_HOST || typeof window === 'undefined') {
-    if (import.meta.env.DEV && typeof window !== 'undefined') {
-      if (!POSTHOG_TOKEN) {
-        console.error(new Error('VITE_POSTHOG_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_POSTHOG_TOKEN is configured'));
+  if (initialized || typeof window === 'undefined') return;
+
+  const token = POSTHOG_TOKEN?.trim();
+  const resolvedHost = resolvePostHogHost(POSTHOG_HOST);
+
+  if (!token || !resolvedHost) {
+    if (import.meta.env.DEV) {
+      if (!token) {
+        console.error(
+          new Error(
+            'VITE_POSTHOG_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_POSTHOG_TOKEN is configured'
+          )
+        );
       }
-      if (!POSTHOG_HOST) {
-        console.error(new Error('VITE_POSTHOG_HOST variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once VITE_POSTHOG_HOST is configured'));
+      if (!resolvedHost) {
+        console.error(
+          new Error(
+            'VITE_POSTHOG_HOST must be a valid PostHog ingestion URL (e.g. https://us.i.posthog.com or https://eu.i.posthog.com).'
+          )
+        );
       }
     }
     return;
   }
 
-  posthog.init(POSTHOG_TOKEN, {
-    api_host: POSTHOG_HOST,
+  posthog.init(token, {
+    api_host: resolvedHost,
     defaults: '2026-08-30',
     capture_exceptions: true,
     logs: {

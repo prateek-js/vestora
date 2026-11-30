@@ -40,15 +40,16 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
   }, [open]);
 
   const label = active === 'sample' ? 'Sample portfolio' : 'My portfolio';
+  const shortLabel = active === 'sample' ? 'Sample' : 'Mine';
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative shrink-0">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+        className={`inline-flex items-center gap-1 sm:gap-1.5 rounded-lg px-2 sm:px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
           active === 'sample'
             ? 'bg-amber-500/15 text-amber-800 border border-amber-500/40 hover:bg-amber-500/25'
             : 'bg-paper text-ink border border-slate-700 hover:border-ink/40'
@@ -64,15 +65,16 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({
         ) : (
           <User className="w-3.5 h-3.5 shrink-0" />
         )}
-        <span>{label}</span>
-        <ChevronDown className="w-3 h-3 opacity-60" aria-hidden="true" />
+        <span className="hidden md:inline">{label}</span>
+        <span className="md:hidden">{shortLabel}</span>
+        <ChevronDown className="w-3 h-3 opacity-60 shrink-0" aria-hidden="true" />
       </button>
 
       {open && (
         <div
           role="menu"
           aria-label="Switch portfolio view"
-          className="absolute right-0 mt-1.5 w-64 rounded-xl border border-slate-700 bg-paper shadow-ink/10 shadow-xl p-1.5 z-50"
+          className="absolute left-0 sm:left-0 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-700 bg-paper shadow-ink/10 shadow-xl p-1.5 z-50"
         >
           <button
             type="button"

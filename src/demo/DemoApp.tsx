@@ -31,6 +31,7 @@ import {
   MakerTriggerButton,
   type ContactTopicId,
 } from '../components/ContactMaker';
+import { trackEvent } from '../utils/analytics';
 
 // The spreadsheet code and the chat panel stay out of the first load.
 const Editor = lazy(() => import('./components/Editor').then((m) => ({ default: m.Editor })));
@@ -152,6 +153,7 @@ export default function DemoApp() {
     }
     setReached((r) => (r.includes(chapter) ? r : [...r, chapter]));
     set({ chapter });
+    trackEvent('demo_chapter_viewed', { chapter });
     window.scrollTo({ top: 0 });
   };
 
@@ -199,6 +201,7 @@ export default function DemoApp() {
     setChoice(picked);
     setReached((r) => (r.includes('see') ? r : [...r, 'see']));
     set({ chapter: 'see' });
+    trackEvent('demo_portfolio_choice', { choice: picked });
     window.scrollTo({ top: 0 });
   };
 
@@ -263,6 +266,7 @@ export default function DemoApp() {
       runDemoExport('json', personal.holdings);
       return;
     }
+    trackEvent('demo_handoff_to_app', { holdings_count: personal.holdings.length });
     window.location.assign('/#handoff=staged');
   };
 

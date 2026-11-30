@@ -335,7 +335,7 @@ export const MakerTriggerButton: React.FC<MakerTriggerButtonProps> = ({
       type="button"
       onClick={onClick}
       className={`inline-flex items-center gap-2 rounded-lg border border-ink/20 bg-paper text-ink hover:border-ink/45 hover:bg-ink/5 transition-colors whitespace-nowrap shrink-0 ${
-        variant === 'demo' ? 'px-2.5 py-1.5 text-sm font-medium' : 'px-2.5 py-1.5 text-xs font-medium'
+        variant === 'demo' ? 'px-2 sm:px-2.5 py-1.5 text-sm font-medium' : 'px-1.5 sm:px-2.5 py-1.5 text-xs font-medium'
       }`}
       title={`Write directly to ${MAKER_NAME} (${MAKER_EMAIL})`}
     >

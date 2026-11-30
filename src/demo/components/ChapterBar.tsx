@@ -12,18 +12,18 @@ export function ChapterBar({ chapters, chapter, reached, onGo }: ChapterBarProps
   const activeIndex = chapters.findIndex((c) => c.id === chapter);
   return (
     <nav aria-label="Journey" className="min-w-0 flex-1">
-      <ol className="m-0 hidden list-none justify-center gap-1 p-0 sm:flex">
+      <ol className="m-0 hidden list-none justify-center gap-1 p-0 lg:flex">
         {chapters.map((c) => {
           const isActive = c.id === chapter;
           const isReached = reached.includes(c.id);
           return (
-            <li key={c.id}>
+            <li key={c.id} className="shrink-0">
               <button
                 type="button"
                 disabled={!isReached}
                 aria-current={isActive ? 'step' : undefined}
                 onClick={() => onGo(c.id)}
-                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                className={`rounded-full px-3 xl:px-4 py-1.5 text-sm font-semibold whitespace-nowrap transition-colors ${
                   isActive
                     ? 'bg-ink text-paper'
                     : isReached
@@ -37,7 +37,7 @@ export function ChapterBar({ chapters, chapter, reached, onGo }: ChapterBarProps
           );
         })}
       </ol>
-      <div className="sm:hidden">
+      <div className="lg:hidden">
         <p className="m-0 text-center text-sm font-semibold">
           {(chapters[activeIndex] ?? chapters[0]).label}{' '}
           <span className="num font-normal text-ink/70">
