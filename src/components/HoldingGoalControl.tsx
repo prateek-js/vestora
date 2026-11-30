@@ -26,9 +26,11 @@ export const HoldingGoalControl: React.FC<HoldingGoalControlProps> = ({
 
   if (goals.length === 0) return null;
 
-  // Select value: the single goal at 100%, 'split' when several, '' when unassigned.
-  const single = splits.length === 1 && splits[0].pct >= 100 ? splits[0].goalId : '';
+  // Select value: the single goal at 100%, '__split' when several, ''
+  // when unassigned. Selecting '__split' is a no-op that just opens the
+  // split editor — it never submits a split.
   const isSplit = splits.length > 1 || (splits.length === 1 && splits[0].pct < 100);
+  const single = splits.length === 1 && splits[0].pct >= 100 ? splits[0].goalId : isSplit ? '__split' : '';
 
   const apply = (next: GoalSplit[]) => {
     const result = onChange(next);
@@ -46,6 +48,10 @@ export const HoldingGoalControl: React.FC<HoldingGoalControlProps> = ({
           value={single}
           onChange={(e) => {
             const goalId = e.target.value;
+            if (goalId === '__split') {
+              setSplitting(true);
+              return;
+            }
             apply(goalId === '' ? [] : [{ goalId, pct: 100 }]);
             setSplitting(false);
           }}

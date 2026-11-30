@@ -90,9 +90,10 @@ export const GoalRebalancePanel: React.FC<GoalRebalancePanelProps> = ({
           <p className="text-2xs font-semibold text-amber-700">Shared holdings</p>
           {conflictsForThisGoal.map((c) => {
             const other = c.sellingGoalId === goal.id ? c.wantingGoalId : c.sellingGoalId;
+            const holdingName = holdings.find((h) => h.id === c.holdingId)?.name ?? 'A shared holding';
             return (
               <p key={`${c.holdingId}-${other}`} className="text-2xs text-ink/70 mt-1">
-                This holding also funds {goalNames[other] ?? 'another goal'}, which suggests the opposite move.
+                {holdingName} also funds {goalNames[other] ?? 'another goal'}, which suggests the opposite move.
               </p>
             );
           })}

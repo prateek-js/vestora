@@ -82,7 +82,7 @@ export const GoalCard: React.FC<GoalCardProps> = ({
         <div className="mt-3 space-y-1.5">
           <p className="text-xs text-ink">
             Now {formatCurrency(summary.valueNow, { compact: true })} ·{' '}
-            {summary.fundedPct}% funded · needs {formatPercent(summary.requiredReturnPct ?? 0)}/yr
+            {summary.fundedPct}% funded · needs {Math.abs(summary.requiredReturnPct ?? 0).toFixed(2)}%/yr (target in today's rupees, not inflation-adjusted)
           </p>
           <p className="text-xs text-ink/70 flex items-center gap-1">
             <TrendingUp className="w-3.5 h-3.5 shrink-0" />

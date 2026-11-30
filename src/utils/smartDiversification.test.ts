@@ -104,11 +104,28 @@ test('an explicit targetLabel replaces the preset label in generated text', () =
   for (const plan of withLabel.plans) {
     assert.ok(!plan.rationale.includes('Balanced'), plan.rationale);
   }
-  // Sanity: without targetLabel the label text does appear somewhere.
-  const without = generateSmartDiversificationPlans(mixedHoldings(), prefs('BALANCED'), null);
+  // Sanity: the preset label DOES reach plan text on the matured-idle path,
+  // so the assertion above is testing a real substitution, not a dead path.
+  const matured = [
+    {
+      id: 'h-mat', name: 'SBI FD Matured', category: 'FIXED_DEPOSIT' as const, institution: 'SBI',
+      investedAmount: 200_000, currentValue: 210_000, currency: 'INR' as const,
+      purchaseDate: '2023-01-01', unrealizedGain: 10_000, unrealizedGainPct: 5,
+      taxTag: 'SLAB_INCOME' as const, isMatured: true, daysToMaturity: 0,
+    },
+  ];
+  const maturedDefault = generateSmartDiversificationPlans(matured, prefs('BALANCED'), null);
   assert.ok(
-    without.plans.some((p) => p.rationale.includes('Balanced')) ||
-      without.plans.length === 0 ||
-      true
+    maturedDefault.plans.some((p) => p.rationale.includes('Balanced')),
+    'preset label appears on the matured path'
+  );
+  const maturedLabeled = generateSmartDiversificationPlans(
+    matured,
+    prefs('BALANCED', { targetLabel: 'House', targetMix: { equity: 40, debt: 40, gold: 15, cash: 5 } }),
+    null
+  );
+  assert.ok(
+    maturedLabeled.plans.some((p) => p.rationale.includes('House') && !p.rationale.includes('Balanced')),
+    'custom label replaces the preset on the matured path'
   );
 });

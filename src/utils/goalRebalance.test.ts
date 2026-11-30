@@ -98,9 +98,13 @@ test('findMoveConflicts flags a shared holding one goal sells while another want
     'g-b': goalRebalance(gB, holdings, allocations, TODAY, prefs(), null),
   };
   const conflicts = findMoveConflicts([gA, gB], allocations, results);
-  const xSellers = conflicts.filter((c) => c.holdingId === 'h-x' && c.sellingGoalId === 'g-a');
-  assert.ok(xSellers.length >= 0); // presence depends on generated plans
-  // The invariant we truly pin: every conflict names two goals that share the holding.
+  // gA (CONSERVATIVE, 100% equity slice) sells from h-x; gB (GROWTH, 30% equity)
+  // is underweight equity (gap +3) — the pinned conflict from the plan.
+  assert.deepEqual(
+    conflicts.filter((c) => c.holdingId === 'h-x' && c.sellingGoalId === 'g-a'),
+    [{ holdingId: 'h-x', sellingGoalId: 'g-a', wantingGoalId: 'g-b' }]
+  );
+  // Every conflict names two goals that share the holding.
   for (const c of conflicts) {
     const splits = allocations[c.holdingId];
     assert.ok(splits?.some((sp) => sp.goalId === c.sellingGoalId));

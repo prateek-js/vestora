@@ -90,20 +90,27 @@ export const GoalProjectionChart: React.FC<GoalProjectionChartProps> = ({
     return '';
   }, [view, portfolioInputs, series, goal, today]);
 
-  // Single-goal mode: target line at required return (value mode draws it in ₹ directly).
+  // Single-goal mode: dashed target line. In ₹ Value mode it is the flat
+  // target amount; in Return % mode the constant target ÷ value now − 1
+  // (spec 6.6). Absent when there is no meaningful base (unfunded goal).
   const targetLineData = useMemo(() => {
-    if (view === 'portfolio' || !goal || mode !== 'return') return [];
+    if (view === 'portfolio' || !goal) return [];
     const valueNow = series[0]?.asIsValue ?? 0;
+    if (valueNow <= 0) return [];
+    if (mode === 'value') {
+      const yl = Math.min(Math.max(yearsLeft(goal, today), 0), 30);
+      return Array.from({ length: Math.ceil(yl) + 1 }, (_, year) => ({
+        year,
+        target: goal.targetAmount,
+      }));
+    }
     const required = requiredReturnPct(valueNow, goal.targetAmount, yearsLeft(goal, today));
     if (required === null) return [];
     const yl = Math.min(Math.max(yearsLeft(goal, today), 0), 30);
-    return projectSeries({
-      baseValue: valueNow,
-      costBase: valueNow,
-      asIsReturnPct: required,
-      afterReturnPct: required,
-      years: Math.ceil(yl),
-    }).map((p) => ({ year: p.year, target: p.asIsReturnPct }));
+    return Array.from({ length: Math.ceil(yl) + 1 }, (_, year) => ({
+      year,
+      target: (goal.targetAmount / valueNow - 1) * 100,
+    }));
   }, [view, goal, mode, series, today]);
 
   const data = useMemo(() => {

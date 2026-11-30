@@ -356,9 +356,9 @@ export default function App() {
   const handleRebalanceGoal = (goalId: string) => {
     setGoalRebalanceId(goalId);
   };
-  const handleOpenGoalPlanInRebalance = (goalId: string) => {
+  const handleOpenGoalPlanInRebalance = (sourceHoldingId: string) => {
+    setRebalanceSourceId(sourceHoldingId);
     setActiveTab('rebalance');
-    void goalId;
   };
 
   // Per-goal rebalance runs and move conflicts, computed lazily on the Goals tab.
@@ -990,10 +990,16 @@ export default function App() {
         setHoldings(result.holdings);
         // v2 backups carry recorded prepayments; keep them with the holdings.
         setPrepayments(result.prepayments ?? []);
-        // Goals are optional in backups; absent or invalid ones leave the
-        // current goals untouched for this workspace.
-        if (result.goals) setGoals(result.goals);
         setCurrentProfileId('custom');
+        // Restored goals must be persisted to the personal slot BEFORE the
+        // slot switch: the goals reload effect fires on workspace.active
+        // change and loads from storage — write-through makes it load the
+        // restored goals instead of an empty store.
+        if (result.goals) {
+          const goalsStorage = windowLocalStorageAdapter();
+          if (goalsStorage) saveGoals(goalsStorage, 'personal', result.goals);
+          setGoals(result.goals);
+        }
         setPortfolioMode('personal');
         setActiveTab('overview');
         setRestoreError('');
@@ -1045,6 +1051,14 @@ export default function App() {
               setImportRequest(null);
               setWelcomeImportIntent(null);
               clearPersistedPortfolio();
+              // A restored backup may carry goals. Persist them to the
+              // personal slot BEFORE switching to it: the goals reload effect
+              // fires on workspace.active change and loads from storage.
+              if (preview.goals) {
+                const goalsStorage = windowLocalStorageAdapter();
+                if (goalsStorage) saveGoals(goalsStorage, 'personal', preview.goals);
+                setGoals(preview.goals);
+              }
               setWorkspace((prev) => {
                 const next: WorkspaceState = {
                   ...prev,
