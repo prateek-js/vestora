@@ -79,6 +79,18 @@ export function computePortfolioAllocation(holdings: Holding[]): PortfolioAlloca
   };
 }
 
+/**
+ * Baseline annual expected returns per asset class in steady state — the
+ * single source of truth for return assumptions (simulation and goal planning).
+ */
+export const BASELINE_ANNUAL_RATES = {
+  equities: 0.125, // 12.5%
+  fixedIncome: 0.073, // 7.3%
+  gold: 0.090, // 9.0%
+  retirement: 0.082, // 8.2% (EPF/PPF blend)
+  cash: 0.035, // 3.5%
+};
+
 export function runMacroSimulation(
   currentTotalNetWorth: number,
   currentAllocation: PortfolioAllocation,
@@ -88,16 +100,8 @@ export function runMacroSimulation(
   const years = params.projectionHorizonYears;
   const trajectory: TrajectoryPoint[] = [];
 
-  // Baseline Annual Expected Returns in steady state
-  const baselineRates = {
-    equities: 0.125, // 12.5%
-    fixedIncome: 0.073, // 7.3%
-    gold: 0.090, // 9.0%
-    retirement: 0.082, // 8.2% (EPF/PPF blend)
-    cash: 0.035, // 3.5%
-  };
+  const baselineRates = BASELINE_ANNUAL_RATES;
   const baselineInflation = 0.05; // 5% baseline inflation
-
   // Macro Adjustments
   // 1. Rate Hike impact on Debt: Bond price drops by (Average Modified Duration * ΔRate)
   // Average bond portfolio duration ~ 3.5 years

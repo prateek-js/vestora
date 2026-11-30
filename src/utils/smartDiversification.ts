@@ -52,6 +52,14 @@ export interface SmartDiversificationPreferences {
   homeLoanRatePct: number;
   homeLoanPrincipal: number;
   homeLoanYearsLeft: number;
+  /**
+   * Optional explicit target mix (goal-based planning). When present it
+   * replaces TARGET_MIX_BY_GOAL[prefs.goal] in the analysis; the code path
+   * without it is identical to the pre-generalisation behaviour.
+   */
+  targetMix?: BucketMix;
+  /** Display name used in generated text when targetMix is set. */
+  targetLabel?: string;
 }
 
 export interface SuggestedDestination {
@@ -195,11 +203,29 @@ function classifyHoldingBucket(h: Holding): MacroBucket {
   return 'debt';
 }
 
+export { classifyHoldingBucket };
+
+/** Rupee value per macro bucket; NPS counts half equity, half debt (as analyzeAllocationProfile does). */
+export function bucketValues(holdings: Holding[]): BucketMix {
+  const val: BucketMix = { equity: 0, debt: 0, gold: 0, cash: 0 };
+  holdings.forEach((h) => {
+    const v = Math.max(0, h.currentValue);
+    if (h.category === 'NPS') {
+      val.equity += v * 0.5;
+      val.debt += v * 0.5;
+    } else {
+      val[classifyHoldingBucket(h)] += v;
+    }
+  });
+  return val;
+}
+
 export function analyzeAllocationProfile(
   holdings: Holding[],
-  goal: DiversificationGoal
+  goal: DiversificationGoal,
+  explicitTargetMix?: BucketMix
 ): AllocationProfileAnalysis {
-  const targetPct = TARGET_MIX_BY_GOAL[goal].weights;
+  const targetPct = explicitTargetMix ?? TARGET_MIX_BY_GOAL[goal].weights;
   const currentVal: BucketMix = { equity: 0, debt: 0, gold: 0, cash: 0 };
 
   let topHolding: AllocationProfileAnalysis['topHolding'] = null;
@@ -406,7 +432,7 @@ export function generateSmartDiversificationPlans(
   analysis: AllocationProfileAnalysis;
   plans: SmartDiversificationPlan[];
 } {
-  const analysis = analyzeAllocationProfile(holdings, prefs.goal);
+  const analysis = analyzeAllocationProfile(holdings, prefs.goal, prefs.targetMix);
   const plans: SmartDiversificationPlan[] = [];
   if (holdings.length === 0 || analysis.totalValuation <= 0) {
     return { analysis, plans };
@@ -566,7 +592,7 @@ export function generateSmartDiversificationPlans(
           ? `Deploy Matured ${idleSource.name}`
           : `Put ${formatCurrency(safeMove, { compact: true })} Excess Savings to Work`,
         rationale: isMat
-          ? `${idleSource.name} has already matured and stops compounding efficiently if left idle. Splitting across live market funds matches your ${TARGET_MIX_BY_GOAL[prefs.goal].label} profile.`
+          ? `${idleSource.name} has already matured and stops compounding efficiently if left idle. Splitting across live market funds matches your ${prefs.targetLabel ?? TARGET_MIX_BY_GOAL[prefs.goal].label} profile.`
           : `Cash represents ${analysis.currentPct.cash}% of your portfolio vs. your ${analysis.targetPct.cash}% target. Moving the surplus into ${prefs.taxSlabPct >= 20 ? 'equity-taxed Arbitrage (12.5% LTCG vs ' + prefs.taxSlabPct + '% slab)' : `Live GoI Sovereign Bonds (~${gsecBenchRate.toFixed(2)}%)`} and Nifty 50 Index (~${eqRate.toFixed(1)}% 3Y CAGR) stops inflation erosion while keeping T+2 liquidity.`,
         sourceHolding: idleSource,
         moveAmountInBase: safeMove,
