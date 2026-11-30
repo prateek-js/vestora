@@ -112,6 +112,24 @@ test('invalid or foreign JSON throws actionable errors', () => {
   assert.throws(() => parsePortfolioJson('{"app":"other","holdings":[]}'), /not exported by Vestora/);
 });
 
+test('parsePortfolioJson carries backup goals into the preview', () => {
+  const goals = { version: 1 as const, goals: [{ id: 'g-1', name: 'House', targetAmount: 100, targetDate: '2034-01-01', risk: 'MEDIUM' as const, createdAt: 't' }], allocations: { 'h-1': [{ goalId: 'g-1', pct: 100 }] } };
+  const exportData = {
+    app: 'vestora' as const,
+    version: 2 as const,
+    exportedAt: '2026-11-30T12:00:00.000Z',
+    profileId: 'p',
+    holdings: [holding()],
+    goals,
+  };
+  const preview = parsePortfolioJson(JSON.stringify(exportData));
+  assert.ok(preview.goals);
+  assert.deepEqual(preview.goals.goals, goals.goals);
+  // A backup without goals leaves the field undefined.
+  const plain = parsePortfolioJson(JSON.stringify({ ...exportData, goals: undefined }));
+  assert.equal(plain.goals, undefined);
+});
+
 test('Task 6: equivalent files parse identically regardless of entry point', async () => {
   const file = csvFile([holding({ id: 'incoming' })]);
   const fromWelcome = await parsePortfolioFile(file, 'holdings');

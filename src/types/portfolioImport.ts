@@ -30,6 +30,8 @@ export interface ImportPreview {
   holdings: Holding[];
   /** Full-backup restore only; undefined for ordinary holdings imports. */
   prepayments?: DebtPrepaymentRecord[];
+  /** Full-backup restore only: validated goals from the backup, if any. */
+  goals?: import('./goals').GoalsState;
   sourceFormat: 'workbook' | 'text' | 'json';
   skipped: ImportSkippedRow[];
   warnings: string[];

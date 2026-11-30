@@ -24,6 +24,7 @@ export function parsePortfolioJson(jsonText: string): ImportPreview {
   return {
     holdings: result.holdings,
     prepayments: result.prepayments,
+    ...(result.goals ? { goals: result.goals } : {}),
     sourceFormat: 'json',
     skipped: [],
     warnings: [],

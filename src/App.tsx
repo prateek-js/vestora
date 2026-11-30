@@ -85,7 +85,7 @@ import { PortfolioChatDrawer } from './components/PortfolioChatDrawer';
 import { ContactMakerModal, type ContactTopicId } from './components/ContactMaker';
 import { syncDocumentSeo } from './utils/seo';
 import { AppTab, planUrlSync, tabFromHash } from './utils/tabRouting';
-import { RotateCcw, Download, Upload, ShieldCheck, FileSpreadsheet, FileText, CheckCircle2, X } from 'lucide-react';
+import { RotateCcw, Download, Upload, ShieldCheck, FileSpreadsheet, FileText, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 
 /** Browser storage as a StorageAdapter; null when unavailable (SSR/tests). */
 function windowLocalStorageAdapter(): StorageAdapter | null {
@@ -903,6 +903,9 @@ export default function App() {
     setImportRequest(null);
     const next = applyImport(activePortfolioRef.current, preview, strategy);
     mutateActive(() => next, preview.sourceFormat === 'json' ? 'Restore backup' : 'Import file');
+    // A full-backup restore may carry goals; absent or invalid ones leave the
+    // current goals untouched (they were already validated at parse time).
+    if (preview.goals) setGoals(preview.goals);
     setCurrentProfileId('custom');
     setActiveTab('overview');
     trackEvent('portfolio_imported', {
@@ -1134,6 +1137,25 @@ export default function App() {
         className="hidden"
         onChange={handleRestoreFile}
       />
+
+      {goalsSaveError && (
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4" role="alert">
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-700">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>Goals could not be saved to this browser (storage full or unavailable). They still work in this session, but may not survive a reload.</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setGoalsSaveError(false)}
+              className="text-amber-700 hover:text-ink p-0.5"
+              aria-label="Dismiss save warning"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {restoreNotice && (
         <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
