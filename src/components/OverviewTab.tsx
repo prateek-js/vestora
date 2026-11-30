@@ -40,6 +40,8 @@ import { HelpPopover } from './HelpPopover';
 import { todayIso } from '../utils/maturity';
 import type { LedgerSort, LedgerView } from '../types/ledger';
 import { LedgerToolbar } from './LedgerToolbar';
+import { HoldingGoalControl } from './HoldingGoalControl';
+import type { Goal, GoalSplit } from '../types/goals.ts';
 import { QuickValuationEditor } from './QuickValuationEditor';
 import {
   Clock,
@@ -186,6 +188,12 @@ interface OverviewTabProps {
   onOpenImport?: () => void;
   /** Quick current-value edit (Task 8). Absent disables inline editing. */
   onQuickEditValue?: (holding: Holding) => void;
+  /** Goal link data (goal-based planning). Absent or empty goals hides the control. */
+  goalLink?: {
+    goals: Goal[];
+    getSplits: (holdingId: string) => GoalSplit[];
+    onChangeSplits: (holdingId: string, splits: GoalSplit[]) => { ok: true } | { ok: false; error: string };
+  };
 }
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({
@@ -202,6 +210,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   onReturnToPersonal,
   onOpenImport,
   onQuickEditValue,
+  goalLink,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -1578,6 +1587,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                                         <Pencil className="w-3.5 h-3.5" />
                                       </button>
                                     )}
+                                    {goalLink && goalLink.goals.length > 0 && (
+                                      <HoldingGoalControl
+                                        holding={h}
+                                        goals={goalLink.goals}
+                                        splits={goalLink.getSplits(h.id)}
+                                        onChange={(splits) => goalLink.onChangeSplits(h.id, splits)}
+                                      />
+                                    )}
                                     <button
                                       type="button"
                                       onClick={() => onDeleteHolding(h.id)}
@@ -1611,6 +1628,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                                       >
                                         <Pencil className="w-3.5 h-3.5" />
                                       </button>
+                                    )}
+                                    {goalLink && goalLink.goals.length > 0 && (
+                                      <HoldingGoalControl
+                                        holding={h}
+                                        goals={goalLink.goals}
+                                        splits={goalLink.getSplits(h.id)}
+                                        onChange={(splits) => goalLink.onChangeSplits(h.id, splits)}
+                                      />
                                     )}
                                     <button
                                       type="button"

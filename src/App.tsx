@@ -43,7 +43,7 @@ import { trackEvent } from './utils/analytics';
 import { NavRefreshModal } from './components/NavRefreshModal';
 import { buildExport, downloadPortfolioExport, parsePortfolioExport } from './utils/backupRestore';
 import type { GoalsState } from './types/goals.ts';
-import { EMPTY_GOALS, addGoal, deleteGoal, pruneHoldings, updateGoal, type GoalInput } from './utils/goalState.ts';
+import { EMPTY_GOALS, addGoal, deleteGoal, pruneHoldings, setHoldingSplits, updateGoal, type GoalInput } from './utils/goalState.ts';
 import { loadGoals, saveGoals } from './utils/goalStorage.ts';
 import { GoalsTab } from './components/GoalsTab';
 import {
@@ -1147,6 +1147,15 @@ export default function App() {
             }
             onOpenImport={() => openImportAssistant('holdings', 'ledger')}
             onQuickEditValue={(updated) => handleUpdateHolding(updated)}
+            goalLink={{
+              goals: goals.goals,
+              getSplits: (holdingId) => goals.allocations[holdingId] ?? [],
+              onChangeSplits: (holdingId, splits) => {
+                const result = setHoldingSplits(goals, holdingId, splits);
+                if (result.ok) setGoals(result.state);
+                return result.ok ? { ok: true } : { ok: false, error: result.error };
+              },
+            }}
           />
         )}
 
